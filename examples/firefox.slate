@@ -1,0 +1,12 @@
+version = 1
+name = "firefox"
+description = "A minimal Xorg session that starts Firefox."
+
+[packages]
+manager = "pacman"
+install = ["xorg-server", "xorg-xinit", "openbox", "firefox"]
+
+[session]
+backend = "x11"
+window_manager = ["openbox-session"]
+command = ["firefox"]
