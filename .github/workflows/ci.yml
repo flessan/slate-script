@@ -18,8 +18,12 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Format source for validation
+      - name: Generate lockfile and format source
         run: |
+          cargo generate-lockfile
+          echo SLATE_LOCK_BEGIN
+          cat Cargo.lock
+          echo SLATE_LOCK_END
           cargo fmt --all
           echo SLATE_FMT_BEGIN
           cat src/main.rs
@@ -27,6 +31,6 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Run tests
-        run: cargo test --all-targets
+        run: cargo test --locked --all-targets
