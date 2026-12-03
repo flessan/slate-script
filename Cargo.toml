@@ -2,7 +2,7 @@
 name = "slate-script"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.78"
+rust-version = "1.85"
 description = "A terminal-first Linux environment and session script runner"
 license = "MIT"
 repository = "https://github.com/flessan/slate-script"
