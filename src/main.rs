@@ -37,9 +37,7 @@ enum Commands {
         yes: bool,
     },
     /// Start the X session configured by a .slate file.
-    Run {
-        file: PathBuf,
-    },
+    Run { file: PathBuf },
     /// Check the host for the tools Slate needs.
     Doctor,
     /// Start or stop Slate after logging in on tty1.
@@ -143,16 +141,15 @@ command = ["firefox"]
 "#
     );
 
-    fs::write(&path, contents)
-        .with_context(|| format!("Could not write {}", path.display()))?;
+    fs::write(&path, contents).with_context(|| format!("Could not write {}", path.display()))?;
     println!("Created {}", path.display());
     println!("Review the file, then run: slate setup {}", path.display());
     Ok(())
 }
 
 fn read_profile(path: &Path) -> Result<SlateFile> {
-    let source = fs::read_to_string(path)
-        .with_context(|| format!("Could not read {}", path.display()))?;
+    let source =
+        fs::read_to_string(path).with_context(|| format!("Could not read {}", path.display()))?;
     read_profile_from_str(&source)
         .with_context(|| format!("Invalid Slate script: {}", path.display()))
 }
@@ -268,7 +265,10 @@ fn setup_profile(path: &Path, assume_yes: bool) -> Result<()> {
 
     let xinitrc = render_xinitrc(&profile);
     write_xinitrc(&xinitrc, assume_yes)?;
-    println!("Session configured. Start it with: slate run {}", path.display());
+    println!(
+        "Session configured. Start it with: slate run {}",
+        path.display()
+    );
     Ok(())
 }
 
@@ -301,7 +301,10 @@ fn write_xinitrc(contents: &str, assume_yes: bool) -> Result<()> {
 
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
-            bail!("{} is a symbolic link; refusing to replace it", path.display());
+            bail!(
+                "{} is a symbolic link; refusing to replace it",
+                path.display()
+            );
         }
         Ok(_) => {
             let current = fs::read_to_string(&path)
@@ -358,7 +361,10 @@ fn run_profile(path: &Path) -> Result<()> {
         bail!("startx was not found; run slate setup {}", path.display());
     }
 
-    println!("Starting {}. Return to the console after closing the session.", profile.name);
+    println!(
+        "Starting {}. Return to the console after closing the session.",
+        profile.name
+    );
     let status = Command::new("startx")
         .status()
         .context("Could not start startx")?;
@@ -381,7 +387,10 @@ fn confirm(question: &str, assume_yes: bool) -> Result<bool> {
     io::stdout().flush()?;
     let mut answer = String::new();
     io::stdin().read_line(&mut answer)?;
-    Ok(matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes"))
+    Ok(matches!(
+        answer.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    ))
 }
 
 fn doctor() -> Result<()> {
@@ -435,7 +444,9 @@ fn command_exists(command: &str) -> bool {
 }
 
 fn update_startup(enable: bool, tty: &str) -> Result<()> {
-    if enable && (tty.is_empty() || tty.chars().any(char::is_control) || !tty.starts_with("/dev/tty")) {
+    if enable
+        && (tty.is_empty() || tty.chars().any(char::is_control) || !tty.starts_with("/dev/tty"))
+    {
         bail!("The TTY must be an absolute device path such as /dev/tty1");
     }
 
@@ -456,7 +467,10 @@ fn update_startup(enable: bool, tty: &str) -> Result<()> {
 
     if enable {
         if existing.contains(START_MARKER) || existing.contains(END_MARKER) {
-            bail!("A Slate startup block already exists or is incomplete in {}", path.display());
+            bail!(
+                "A Slate startup block already exists or is incomplete in {}",
+                path.display()
+            );
         }
 
         let block = format!(
@@ -472,7 +486,10 @@ fn update_startup(enable: bool, tty: &str) -> Result<()> {
         }
         updated.push_str(&block);
         save_profile(&path, &updated)?;
-        println!("Slate will start after login on {tty}. File updated: {}", path.display());
+        println!(
+            "Slate will start after login on {tty}. File updated: {}",
+            path.display()
+        );
         println!("Log in normally; this does not enable automatic login.");
     } else {
         let start = existing.find(START_MARKER);
@@ -483,13 +500,25 @@ fn update_startup(enable: bool, tty: &str) -> Result<()> {
                 return Ok(());
             }
             (Some(_), None) | (None, Some(_)) => {
-                bail!("Incomplete Slate startup block in {}; edit it manually", path.display());
+                bail!(
+                    "Incomplete Slate startup block in {}; edit it manually",
+                    path.display()
+                );
             }
-            (Some(_), Some(end)) if existing[end..].contains(END_MARKER) && existing[end + END_MARKER.len()..].contains(END_MARKER) => {
-                bail!("Multiple Slate startup blocks found in {}; edit them manually", path.display());
+            (Some(_), Some(end))
+                if existing[end..].contains(END_MARKER)
+                    && existing[end + END_MARKER.len()..].contains(END_MARKER) =>
+            {
+                bail!(
+                    "Multiple Slate startup blocks found in {}; edit them manually",
+                    path.display()
+                );
             }
             (Some(start), Some(end)) if end < start => {
-                bail!("Invalid Slate startup block in {}; edit it manually", path.display());
+                bail!(
+                    "Invalid Slate startup block in {}; edit it manually",
+                    path.display()
+                );
             }
             (Some(start), Some(end)) => {
                 let end = existing[end..]
@@ -510,7 +539,10 @@ fn update_startup(enable: bool, tty: &str) -> Result<()> {
 
 fn save_profile(path: &Path, contents: &str) -> Result<()> {
     if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-        bail!("{} is a symbolic link; refusing to replace it", path.display());
+        bail!(
+            "{} is a symbolic link; refusing to replace it",
+            path.display()
+        );
     }
     if path.exists() {
         backup_file(path)?;
@@ -563,8 +595,7 @@ fn backup_file(path: &Path) -> Result<PathBuf> {
 
 fn atomic_write(path: &Path, contents: &[u8], mode: u32) -> Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(parent)
-        .with_context(|| format!("Could not create {}", parent.display()))?;
+    fs::create_dir_all(parent).with_context(|| format!("Could not create {}", parent.display()))?;
 
     let filename = path
         .file_name()
@@ -761,8 +792,8 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_session_backends() {
-        let source =
-            include_str!("../examples/firefox.slate").replace("backend = \"x11\"", "backend = \"wayland\"");
+        let source = include_str!("../examples/firefox.slate")
+            .replace("backend = \"x11\"", "backend = \"wayland\"");
         let profile: SlateFile = toml::from_str(&source).unwrap();
         assert!(validate_profile(&profile).is_err());
     }
