@@ -675,25 +675,35 @@ fn repl() -> Result<()> {
             continue;
         }
 
-        match words[0].as_str() {
-            ":help" => print_help(),
-            ":exit" | "exit" | "logout" => break,
-            ":doctor" => doctor()?,
-            ":setup" => {
-                let file = required_argument(&words, ":setup <file.slate>")?;
-                setup_profile(Path::new(file), false)?;
+        if matches!(words[0].as_str(), ":exit" | "exit" | "logout") {
+            break;
+        }
+
+        let result = (|| -> Result<()> {
+            match words[0].as_str() {
+                ":help" => print_help(),
+                ":doctor" => doctor()?,
+                ":setup" => {
+                    let file = required_argument(&words, ":setup <file.slate>")?;
+                    setup_profile(Path::new(file), false)?;
+                }
+                ":run" => {
+                    let file = required_argument(&words, ":run <file.slate>")?;
+                    run_profile(Path::new(file))?;
+                }
+                ":startup" => match words.get(1).map(String::as_str) {
+                    Some("enable") => update_startup(true, "/dev/tty1")?,
+                    Some("disable") => update_startup(false, "/dev/tty1")?,
+                    _ => println!("Usage: :startup enable|disable"),
+                },
+                "cd" => change_directory(&words)?,
+                _ => run_system_command(&line)?,
             }
-            ":run" => {
-                let file = required_argument(&words, ":run <file.slate>")?;
-                run_profile(Path::new(file))?;
-            }
-            ":startup" => match words.get(1).map(String::as_str) {
-                Some("enable") => update_startup(true, "/dev/tty1")?,
-                Some("disable") => update_startup(false, "/dev/tty1")?,
-                _ => println!("Usage: :startup enable|disable"),
-            },
-            "cd" => change_directory(&words)?,
-            _ => run_system_command(&line)?,
+            Ok(())
+        })();
+
+        if let Err(error) = result {
+            eprintln!("slate: {error:#}");
         }
     }
     Ok(())
