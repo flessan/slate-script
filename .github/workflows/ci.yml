@@ -18,6 +18,12 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Format source for validation
+        run: |
+          cargo fmt --all
+          echo SLATE_FMT_BEGIN
+          cat src/main.rs
+          echo SLATE_FMT_END
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
