@@ -16,7 +16,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --release --bin slate
+        run: cargo build --release --locked --bin slate
       - name: Package
         run: |
           mkdir -p dist
