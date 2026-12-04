@@ -1144,7 +1144,7 @@ fn should_dispatch_binary(line: &str, command: &str) -> bool {
     // Keep shell expansion and composition in the user's login shell.
     !line
         .chars()
-        .any(|ch| "|&;<>$()\\\"*?[]".contains(ch) || ch == '\\x60')
+        .any(|ch| "|&;<>$()\\\"*?[]".contains(ch) || ch == '\u{60}')
 }
 
 fn run_system_command(line: &str) -> Result<()> {
