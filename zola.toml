@@ -6,9 +6,6 @@ compile_sass = false
 build_search_index = false
 generate_feeds = false
 
-[markdown]
-highlight_code = false
-
 [extra]
 repository_url = "https://github.com/flessan/slate-script"
 docs_url = "/docs/"
