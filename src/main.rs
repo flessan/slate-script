@@ -1,10 +1,11 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
+use dialoguer::Select;
 use rustyline::{error::ReadlineError, DefaultEditor};
 use serde::Deserialize;
 use std::{
     env,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs::{self, OpenOptions},
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
@@ -100,6 +101,13 @@ fn run() -> Result<()> {
             StartupAction::Enable { tty } => update_startup(true, &tty),
             StartupAction::Disable => update_startup(false, "/dev/tty1"),
         },
+        Some(Commands::Tools) => tools_menu(),
+        Some(Commands::Install {
+            package,
+            extras,
+            yes,
+        }) => install_named_package(&package, extras, yes),
+        Some(Commands::External(args)) => dispatch_external(&args),
         None => repl(),
     }
 }
@@ -393,25 +401,363 @@ fn confirm(question: &str, assume_yes: bool) -> Result<bool> {
     ))
 }
 
-fn doctor() -> Result<()> {
-    let arch = is_arch_family();
-    let pacman = command_exists("pacman");
-    let startx = command_exists("startx");
-    let sudo = command_exists("sudo");
-    let tty = io::stdin().is_terminal();
 
-    print_check("Arch-based Linux", arch);
-    print_check("pacman", pacman);
-    print_check("sudo", sudo);
-    print_check("startx", startx);
-    print_check("interactive TTY", tty);
+#[derive(Debug, Deserialize)]
+struct ToolCatalog {
+    version: u32,
+    tools: Vec<ToolTemplate>,
+}
 
-    let xinitrc = home_dir()?.join(".xinitrc");
-    print_check("~/.xinitrc", xinitrc.is_file());
+#[derive(Debug, Clone, Deserialize)]
+struct ToolTemplate {
+    name: String,
+    binary: String,
+    description: String,
+    packages: Vec<String>,
+    #[serde(default)]
+    optional_packages: Vec<String>,
+    package_managers: Vec<String>,
+}
 
-    if !arch || !pacman || !sudo {
-        println!("Some setup requirements are missing. Slate setup currently targets Arch-based systems.");
+#[derive(Debug)]
+struct HostInfo {
+    distro_id: String,
+    distro_name: String,
+    architecture: String,
+    package_manager: Option<PackageManager>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PackageManager {
+    id: &'static str,
+    executable: &'static str,
+}
+
+const PACKAGE_MANAGERS: &[PackageManager] = &[
+    PackageManager { id: "pacman", executable: "pacman" },
+    PackageManager { id: "apt", executable: "apt-get" },
+    PackageManager { id: "dnf", executable: "dnf" },
+    PackageManager { id: "zypper", executable: "zypper" },
+    PackageManager { id: "xbps", executable: "xbps-install" },
+    PackageManager { id: "apk", executable: "apk" },
+    PackageManager { id: "eopkg", executable: "eopkg" },
+];
+
+fn load_tool_catalog() -> Result<ToolCatalog> {
+    let catalog: ToolCatalog = toml::from_str(include_str!("../tools.toml"))
+        .context("Could not read the built-in tools.toml catalog")?;
+    if catalog.version != 1 {
+        bail!("Unsupported tools.toml version {}", catalog.version);
     }
+    Ok(catalog)
+}
+
+fn detect_host() -> Result<HostInfo> {
+    let release = fs::read_to_string("/etc/os-release")
+        .context("Could not read /etc/os-release; Slate currently targets Linux")?;
+    let mut values = std::collections::HashMap::new();
+
+    for line in release.lines() {
+        if let Some((key, value)) = line.split_once('=') {
+            let value = value.trim().trim_matches('"').trim_matches('\'');
+            values.insert(key.to_string(), value.to_string());
+        }
+    }
+
+    let distro_id = values
+        .get("ID")
+        .cloned()
+        .unwrap_or_else(|| "unknown".to_string())
+        .to_ascii_lowercase();
+    let distro_name = values
+        .get("PRETTY_NAME")
+        .cloned()
+        .unwrap_or_else(|| distro_id.clone());
+
+    let package_manager = PACKAGE_MANAGERS
+        .iter()
+        .copied()
+        .find(|manager| command_exists(manager.executable));
+
+    Ok(HostInfo {
+        distro_id,
+        distro_name,
+        architecture: env::consts::ARCH.to_string(),
+        package_manager,
+    })
+}
+
+fn print_host(host: &HostInfo) {
+    println!("System:           {}", host.distro_name);
+    println!("Architecture:     {}", host.architecture);
+    println!(
+        "Package manager:  {}",
+        host.package_manager.map(|manager| manager.id).unwrap_or("not detected")
+    );
+}
+
+fn is_root() -> bool {
+    #[cfg(unix)]
+    {
+        unsafe { libc::geteuid() == 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
+fn validate_package_name(package: &str) -> Result<()> {
+    if package.is_empty()
+        || package.starts_with('-')
+        || !package
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || "._+@:-".contains(ch))
+    {
+        bail!("Invalid package name: {package:?}");
+    }
+    Ok(())
+}
+
+fn package_manager_args(manager: PackageManager, packages: &[String]) -> Vec<String> {
+    let mut args = match manager.id {
+        "pacman" => vec!["-S".to_string(), "--needed".to_string()],
+        "apt" => vec!["install".to_string()],
+        "dnf" => vec!["install".to_string()],
+        "zypper" => vec!["install".to_string()],
+        "xbps" => vec!["-S".to_string()],
+        "apk" => vec!["add".to_string()],
+        "eopkg" => vec!["install".to_string()],
+        _ => Vec::new(),
+    };
+    args.extend(packages.iter().cloned());
+    args
+}
+
+fn install_packages(host: &HostInfo, packages: &[String], assume_yes: bool) -> Result<()> {
+    if packages.is_empty() {
+        bail!("No packages were selected for installation");
+    }
+    let manager = host
+        .package_manager
+        .context("No supported package manager was detected on this system")?;
+
+    for package in packages {
+        validate_package_name(package)?;
+    }
+
+    let args = package_manager_args(manager, packages);
+    if args.is_empty() {
+        bail!("Unsupported package manager: {}", manager.id);
+    }
+
+    let mut preview = Vec::<String>::new();
+    if !is_root() {
+        preview.push("sudo".to_string());
+    }
+    preview.push(manager.executable.to_string());
+    preview.extend(args.iter().cloned());
+
+    println!("Detected system: {}", host.distro_name);
+    println!("Detected architecture: {}", host.architecture);
+    println!("Packages: {}", packages.join(" "));
+    println!("Command: {}", preview.join(" "));
+
+    if !confirm("Continue with package installation?", assume_yes)? {
+        bail!("Installation cancelled");
+    }
+
+    let (program, command_args) = if is_root() {
+        (manager.executable, args)
+    } else {
+        if !command_exists("sudo") {
+            bail!("sudo is required to install system packages, but it was not found");
+        }
+        let mut sudo_args = vec![manager.executable.to_string()];
+        sudo_args.extend(args);
+        ("sudo", sudo_args)
+    };
+
+    let status = Command::new(program)
+        .args(&command_args)
+        .status()
+        .with_context(|| format!("Could not start {program}"))?;
+
+    if !status.success() {
+        bail!("{program} exited with status {status}");
+    }
+    Ok(())
+}
+
+fn find_tool(name: &str) -> Result<Option<ToolTemplate>> {
+    let catalog = load_tool_catalog()?;
+    Ok(catalog
+        .tools
+        .into_iter()
+        .find(|tool| tool.name == name || tool.binary == name))
+}
+
+fn packages_for_tool(
+    tool: &ToolTemplate,
+    host: &HostInfo,
+    include_extras: bool,
+) -> Result<Vec<String>> {
+    let manager = host
+        .package_manager
+        .context("No supported package manager was detected")?;
+
+    if !tool.package_managers.iter().any(|name| name == manager.id) {
+        bail!(
+            "{} is not configured for {} yet. See the official installation guide: https://yazi-rs.github.io/docs/installation/",
+            tool.name,
+            manager.id
+        );
+    }
+
+    let mut packages = tool.packages.clone();
+    if include_extras {
+        packages.extend(tool.optional_packages.iter().cloned());
+    }
+    Ok(packages)
+}
+
+fn install_named_package(package: &str, extras: bool, assume_yes: bool) -> Result<()> {
+    let host = detect_host()?;
+    print_host(&host);
+
+    if let Some(tool) = find_tool(package)? {
+        let packages = packages_for_tool(&tool, &host, extras)?;
+        println!("Tool:             {} — {}", tool.name, tool.description);
+        install_packages(&host, &packages, assume_yes)?;
+    } else {
+        validate_package_name(package)?;
+        install_packages(&host, &[package.to_string()], assume_yes)?;
+    }
+
+    Ok(())
+}
+
+fn command_is_available(command: &str) -> bool {
+    if command.contains('/') {
+        return Path::new(command).is_file();
+    }
+    command_exists(command)
+}
+
+fn execute_binary(binary: &str, args: &[OsString]) -> Result<()> {
+    let status = Command::new(binary)
+        .args(args)
+        .status()
+        .with_context(|| format!("Could not launch {binary}"))?;
+    if !status.success() {
+        println!("{binary} exited with status {status}");
+    }
+    Ok(())
+}
+
+fn launch_named_tool(name: &str, args: &[OsString]) -> Result<()> {
+    if command_is_available(name) {
+        return execute_binary(name, args);
+    }
+
+    let host = detect_host()?;
+    let tool = find_tool(name)?;
+
+    let packages = if let Some(tool) = &tool {
+        packages_for_tool(tool, &host, false)?
+    } else {
+        validate_package_name(name)?;
+        vec![name.to_string()]
+    };
+
+    if let Some(tool) = &tool {
+        println!("{} — {}", tool.name, tool.description);
+    } else {
+        println!("{name} is not in Slate's tool templates.");
+        println!("Trying the detected system package manager with the same package name.");
+    }
+
+    install_packages(&host, &packages, false)?;
+
+    let binary = tool
+        .as_ref()
+        .map(|tool| tool.binary.as_str())
+        .unwrap_or(name);
+
+    if !command_is_available(binary) {
+        bail!(
+            "Installation finished, but executable {binary:?} was not found in PATH. Check the package contents or open a new login session."
+        );
+    }
+
+    execute_binary(binary, args)
+}
+
+fn dispatch_external(args: &[OsString]) -> Result<()> {
+    let Some(name) = args.first() else {
+        bail!("Expected a binary name. Try slate tools.");
+    };
+    let name = name
+        .to_str()
+        .context("Binary names must be valid UTF-8")?;
+
+    let mut arguments = args[1..].to_vec();
+    if name == "yazi" && arguments.first().is_some_and(|arg| arg == "--extras") {
+        arguments.remove(0);
+        let host = detect_host()?;
+        let tool = find_tool("yazi")?.context("Yazi template is missing")?;
+        let packages = packages_for_tool(&tool, &host, true)?;
+        install_packages(&host, &packages, false)?;
+        if !command_is_available("yazi") {
+            bail!("Yazi was installed but its binary was not found in PATH");
+        }
+        return execute_binary("yazi", &arguments);
+    }
+
+    launch_named_tool(name, &arguments)
+}
+
+fn tools_menu() -> Result<()> {
+    if !io::stdin().is_terminal() {
+        bail!("The tools picker needs an interactive TTY");
+    }
+
+    let catalog = load_tool_catalog()?;
+    let labels: Vec<String> = catalog
+        .tools
+        .iter()
+        .map(|tool| {
+            let state = if command_is_available(&tool.binary) {
+                "installed"
+            } else {
+                "install on launch"
+            };
+            format!("{:<12} {}  [{state}]", tool.name, tool.description)
+        })
+        .collect();
+
+    let selected = Select::new()
+        .with_prompt("Slate tools")
+        .items(&labels)
+        .default(0)
+        .interact()?;
+
+    let tool = &catalog.tools[selected];
+    launch_named_tool(&tool.binary, &[])
+}
+
+fn doctor() -> Result<()> {
+    let host = detect_host()?;
+    print_host(&host);
+    println!();
+    print_check("interactive TTY", io::stdin().is_terminal());
+    print_check("sudo available", is_root() || command_exists("sudo"));
+    print_check("startx available", command_exists("startx"));
+    print_check("Yazi available", command_exists("yazi"));
+    print_check("btop available", command_exists("btop"));
+    print_check("fastfetch available", command_exists("fastfetch"));
+    print_check("fzf available", command_exists("fzf"));
+    print_check("~/.xinitrc", home_dir()?.join(".xinitrc").is_file());
     Ok(())
 }
 
@@ -683,6 +1029,11 @@ fn repl() -> Result<()> {
             match words[0].as_str() {
                 ":help" => print_help(),
                 ":doctor" => doctor()?,
+                ":tools" => tools_menu()?,
+                ":install" => {
+                    let package = required_argument(&words, ":install <package>")?;
+                    install_named_package(package, false, false)?;
+                }
                 ":setup" => {
                     let file = required_argument(&words, ":setup <file.slate>")?;
                     setup_profile(Path::new(file), false)?;
@@ -697,6 +1048,10 @@ fn repl() -> Result<()> {
                     _ => println!("Usage: :startup enable|disable"),
                 },
                 "cd" => change_directory(&words)?,
+                name if find_tool(name).ok().flatten().is_some() => {
+                    let args: Vec<OsString> = words[1..].iter().map(OsString::from).collect();
+                    launch_named_tool(name, &args)?;
+                }
                 _ => run_system_command(&line)?,
             }
             Ok(())
@@ -763,14 +1118,17 @@ fn print_help() {
         "\
 Slate commands:
   :help                 Show this help
-  :doctor               Check the host environment
+  :doctor               Detect the host and check tools
+  :tools                Open the TTY tool picker
+  :install PACKAGE      Install a package with the detected package manager
   :setup FILE           Install packages and configure the X session
   :run FILE             Start the configured X session
   :startup enable       Start Slate on tty1 after login
   :startup disable      Remove Slate login startup
   :exit                 Leave Slate
 
-Linux commands are passed to your login shell. Use cd to change directory.
+You can type a registered tool name, such as yazi, directly.
+Other Linux commands are passed to your login shell. Use cd to change directory.
 "
     );
 }
