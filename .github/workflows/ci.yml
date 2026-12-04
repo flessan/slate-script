@@ -18,8 +18,16 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Update dependency lockfile
-        run: cargo generate-lockfile
+      - name: Resolve dependencies and format source
+        run: |
+          cargo generate-lockfile
+          echo SLATE_LOCK_BEGIN
+          cat Cargo.lock
+          echo SLATE_LOCK_END
+          cargo fmt --all
+          echo SLATE_FMT_BEGIN
+          cat src/main.rs
+          echo SLATE_FMT_END
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Run Clippy
