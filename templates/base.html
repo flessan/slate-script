@@ -6,17 +6,17 @@
   <meta name="theme-color" content="#f5f6f4">
   <meta name="description" content="{{ config.description }}">
   <title>{% block title %}{{ config.title }}{% endblock title %}</title>
-  <link rel="stylesheet" href="{{ get_url(path='css/site.css') }}">
-  <script src="{{ get_url(path='js/site.js') }}" defer></script>
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/site.js" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <a class="wordmark" href="{{ config.base_url }}" aria-label="Slate Script home">
+    <a class="wordmark" href="/" aria-label="Slate Script home">
       <span class="wordmark-mark" aria-hidden="true">S</span>
       <span>slate<span class="wordmark-light"> script</span></span>
     </a>
     <nav aria-label="Main navigation">
-      <a href="{{ get_url(path='@/docs.md') }}">Docs</a>
+      <a href="/docs/">Docs</a>
       <a href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
