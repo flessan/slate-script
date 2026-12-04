@@ -46,8 +46,21 @@ enum Commands {
         #[command(subcommand)]
         action: StartupAction,
     },
+    /// Open a keyboard-driven picker for supported TTY tools.
+    Tools,
+    /// Install a package through the detected system package manager.
+    Install {
+        package: String,
+        /// Include optional preview and search integrations for Yazi.
+        #[arg(long)]
+        extras: bool,
+        /// Skip the confirmation prompt.
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
+    #[command(external_subcommand)]
+    External(Vec<OsString>),
 }
-
 #[derive(Debug, Subcommand)]
 enum StartupAction {
     Enable {
