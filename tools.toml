@@ -1,6 +1,6 @@
 version = 1
 
-[[tool]]
+[[tools]]
 name = "yazi"
 binary = "yazi"
 description = "Terminal file manager"
@@ -8,21 +8,21 @@ packages = ["yazi", "file"]
 optional_packages = ["ffmpeg", "7zip", "jq", "poppler", "fd", "ripgrep", "fzf", "zoxide", "resvg", "imagemagick"]
 package_managers = ["pacman", "xbps", "eopkg"]
 
-[[tool]]
+[[tools]]
 name = "btop"
 binary = "btop"
 description = "Terminal resource monitor"
 packages = ["btop"]
 package_managers = ["pacman", "apt", "dnf", "zypper", "xbps", "apk", "eopkg"]
 
-[[tool]]
+[[tools]]
 name = "fastfetch"
 binary = "fastfetch"
 description = "System information"
 packages = ["fastfetch"]
 package_managers = ["pacman", "apt", "dnf", "zypper", "xbps", "apk", "eopkg"]
 
-[[tool]]
+[[tools]]
 name = "fzf"
 binary = "fzf"
 description = "Command-line fuzzy finder"
