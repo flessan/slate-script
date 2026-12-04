@@ -414,7 +414,6 @@ fn confirm(question: &str, assume_yes: bool) -> Result<bool> {
     ))
 }
 
-
 #[derive(Debug, Deserialize)]
 struct ToolCatalog {
     version: u32,
@@ -447,13 +446,34 @@ struct PackageManager {
 }
 
 const PACKAGE_MANAGERS: &[PackageManager] = &[
-    PackageManager { id: "pacman", executable: "pacman" },
-    PackageManager { id: "apt", executable: "apt-get" },
-    PackageManager { id: "dnf", executable: "dnf" },
-    PackageManager { id: "zypper", executable: "zypper" },
-    PackageManager { id: "xbps", executable: "xbps-install" },
-    PackageManager { id: "apk", executable: "apk" },
-    PackageManager { id: "eopkg", executable: "eopkg" },
+    PackageManager {
+        id: "pacman",
+        executable: "pacman",
+    },
+    PackageManager {
+        id: "apt",
+        executable: "apt-get",
+    },
+    PackageManager {
+        id: "dnf",
+        executable: "dnf",
+    },
+    PackageManager {
+        id: "zypper",
+        executable: "zypper",
+    },
+    PackageManager {
+        id: "xbps",
+        executable: "xbps-install",
+    },
+    PackageManager {
+        id: "apk",
+        executable: "apk",
+    },
+    PackageManager {
+        id: "eopkg",
+        executable: "eopkg",
+    },
 ];
 
 fn load_tool_catalog() -> Result<ToolCatalog> {
@@ -501,11 +521,16 @@ fn detect_host() -> Result<HostInfo> {
 }
 
 fn print_host(host: &HostInfo) {
-    println!("System:           {} ({})", host.distro_name, host.distro_id);
+    println!(
+        "System:           {} ({})",
+        host.distro_name, host.distro_id
+    );
     println!("Architecture:     {}", host.architecture);
     println!(
         "Package manager:  {}",
-        host.package_manager.map(|manager| manager.id).unwrap_or("not detected")
+        host.package_manager
+            .map(|manager| manager.id)
+            .unwrap_or("not detected")
     );
 }
 
@@ -710,9 +735,7 @@ fn dispatch_external(args: &[OsString]) -> Result<()> {
     let Some(name) = args.first() else {
         bail!("Expected a binary name. Try slate tools.");
     };
-    let name = name
-        .to_str()
-        .context("Binary names must be valid UTF-8")?;
+    let name = name.to_str().context("Binary names must be valid UTF-8")?;
 
     let mut arguments = args[1..].to_vec();
     if name == "yazi" && arguments.first().is_some_and(|arg| arg == "--extras") {
