@@ -1,69 +1,108 @@
 +++
 title = "Documentation"
-description = "Install Slate Script and prepare a TTY-first Linux session."
+description = "Launch TTY tools and prepare repeatable Linux sessions."
 template = "page.html"
 +++
 
-Slate Script keeps the setup in one place. A profile declares the packages and the session command; Slate checks the machine, installs what is missing, writes the X session configuration, and starts it from a TTY.
+Slate Script is a lightweight tool launcher and setup runner. It does not replace your shell or desktop environment. It checks for binaries, detects the host, prepares missing packages when needed, and launches programs as your normal user.
 
-The first version targets **Arch Linux and CachyOS**, using **pacman + Xorg**.
+## Launch a tool
 
-## Install
-
-The prebuilt installer is designed to download a binary into `~/.local/bin`. It does not compile Rust on your laptop and does not need root privileges for the installation itself.
+Start Yazi:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh
+slate yazi
 ```
 
-**Release status:** the installer requires a published GitHub Release. The first binary release has not been published yet, so this command is not usable until that release is available.
+If `yazi` is present in `PATH`, Slate runs it immediately. If not, Slate detects your Linux distribution, architecture, and package manager, displays the package plan, and asks before installing.
 
-After installing, ensure `~/.local/bin` is in your `PATH`.
+Use the built-in TTY tool picker:
 
-## Prepare a Firefox session
+```sh
+slate tools
+```
 
-Create a starter profile:
+Move with the arrow keys and press Enter to launch a tool. The initial list is deliberately small: Yazi, btop, fastfetch, and fzf.
+
+## Launch any binary
+
+Slate can launch an installed binary even when it is not in the built-in templates:
+
+```sh
+slate nvim README.md
+slate htop
+slate firefox
+```
+
+Arguments are passed directly to the executable. If a binary is not found, Slate offers to install a package with the same name using the detected package manager. You can also install a package without launching it:
+
+```sh
+slate install ripgrep
+```
+
+A GUI program still requires a running display server. Installing Firefox does not automatically configure Xorg or Wayland.
+
+## Yazi
+
+The Yazi template keeps the default installation lean. Yazi requires `file` for file-type detection; the default template installs only `yazi` and `file`:
+
+```sh
+slate yazi
+```
+
+Optional integrations are available separately:
+
+```sh
+slate install yazi --extras
+```
+
+The optional set includes FFmpeg for video thumbnails, 7-Zip for archives, jq for JSON previews, Poppler for PDF previews, fd and ripgrep for searching, fzf and zoxide for navigation, resvg for SVG previews, and ImageMagick for additional image formats. These extras are not required to launch Yazi. See the [official Yazi installation guide](https://yazi-rs.github.io/docs/installation/).
+
+Yazi templates currently support pacman, xbps, and eopkg. On other package managers, Slate detects the system but does not silently add external repositories or choose an unofficial source. Follow the official guide for those systems.
+
+## Other built-in tools
+
+| Command | Purpose | Package |
+| --- | --- | --- |
+| `slate btop` | Resource monitor | `btop` |
+| `slate fastfetch` | System information | `fastfetch` |
+| `slate fzf` | Fuzzy finder | `fzf` |
+
+Templates live in the root `tools.toml` file. The catalog contains metadata and package names; Slate does not embed copies of the applications.
+
+## Host and package manager detection
+
+Slate reads `/etc/os-release`, checks the system architecture, and searches for these package managers:
+
+- pacman
+- apt
+- dnf
+- zypper
+- xbps-install
+- apk
+- eopkg
+
+Slate shows the detected system, architecture, manager, package list, and install command before changing the system.
+
+## Sudo behavior
+
+Launching an installed tool does not use sudo. Installing a system package does. Slate asks for confirmation first and then calls sudo for the package manager only. If Slate is already running as root, it invokes the package manager directly.
+
+Slate never stores the sudo password and never runs the whole launcher as root.
+
+## Xorg session profiles
+
+The existing Xorg session setup remains available:
 
 ```sh
 slate init firefox
-```
-
-This writes `firefox.slate` in the current directory. Review it before applying anything.
-
-Prepare the system:
-
-```sh
 slate setup firefox.slate
-```
-
-Slate checks which packages are missing, then asks before running `sudo pacman -S --needed`. The example installs:
-
-- `xorg-server`
-- `xorg-xinit`
-- `openbox`
-- `firefox`
-
-Slate then prepares `~/.xinitrc`. If a file already exists and differs, Slate asks before replacing it and creates a timestamped backup. Symbolic links are refused.
-
-Start the session from a real TTY:
-
-```sh
 slate run firefox.slate
 ```
 
-This runs `startx`. The generated session is intentionally small:
+The generated `.slate` profile declares packages, window manager arguments, and the application command. Slate checks dependencies, asks before installing, and backs up an existing `~/.xinitrc` before replacing it.
 
-```sh
-#!/bin/sh
-openbox-session &
-exec firefox
-```
-
-When Firefox closes, X exits and control returns to the text console.
-
-## Profile format
-
-A profile is TOML with a `.slate` extension:
+A profile does not contain arbitrary shell code:
 
 ```toml
 version = 1
@@ -80,62 +119,45 @@ window_manager = ["openbox-session"]
 command = ["firefox"]
 ```
 
-In version 1:
-
-- `packages.manager` must be `pacman`.
-- `session.backend` must be `x11`.
-- `window_manager` and `command` are argument arrays, not shell snippets.
-- A profile does not execute arbitrary shell code.
-
-That keeps the first profile format predictable and reviewable. More session backends and reusable setup actions can be added without turning a profile into an unrestricted shell script.
-
-## Start Slate after login
-
-To start the Slate command prompt after a normal login on tty1:
-
-```sh
-slate startup enable
-```
-
-This adds a managed block to `~/.bash_profile` or `~/.zprofile`. It only runs on tty1 and only when no graphical display is active. It does not enable automatic login or change your getty configuration.
-
-Remove the block with:
-
-```sh
-slate startup disable
-```
-
-## Commands
+## Command reference
 
 | Command | Purpose |
 | --- | --- |
-| `slate init NAME` | Create a starter profile |
-| `slate setup FILE` | Install declared packages and prepare the X session |
-| `slate run FILE` | Start the configured session with `startx` |
-| `slate doctor` | Check host requirements |
-| `slate startup enable` | Start the Slate prompt after login on tty1 |
+| `slate NAME [ARGS...]` | Launch a binary or offer to install it |
+| `slate tools` | Open the TTY tool picker |
+| `slate install PACKAGE` | Install a package without launching it |
+| `slate install yazi --extras` | Install Yazi optional integrations |
+| `slate doctor` | Show detected host and common TTY tools |
+| `slate init NAME` | Create a starter Xorg session |
+| `slate setup FILE` | Prepare an Xorg session |
+| `slate run FILE` | Launch a configured Xorg session |
+| `slate startup enable` | Start Slate after tty1 login |
 | `slate startup disable` | Remove the managed startup block |
 
-The interactive prompt also accepts ordinary commands through the user's login shell. Slate is a setup and session runner; it does not replace the system shell or desktop environment.
+## Install Slate
+
+After a prebuilt GitHub Release is published:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh
+```
+
+The installer writes to `~/.local/bin` and does not build the Rust project on your machine.
 
 ## Current limits
 
-- Arch-based distributions and pacman only.
-- Xorg sessions only.
-- A profile can declare packages and the window-manager/application commands, but the general reusable action system is still being developed.
-- AUR packaging and the first prebuilt release are not available yet.
+- Linux only.
+- Package installation is routed through a detected package manager; not every package is available in every distro repository.
+- Yazi's template is currently limited to package managers with supported direct packages.
+- Additional tools can be added as declarative entries in `tools.toml`; the catalogue is intentionally small.
 
 ## Cloudflare Pages
-
-For this repository, use:
 
 | Setting | Value |
 | --- | --- |
 | Build command | `zola build` |
 | Build output directory | `public` |
 | Root directory | `/` |
-
-The repository includes `zola.toml`, which is the configuration file Zola expects. Change `base_url` in that file if your Pages project uses a different public URL.
 
 ## Development
 
@@ -145,8 +167,4 @@ cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-The Rust CI and release builds run on GitHub Actions, keeping compilation off the target laptop.
-
-## License
-
-MIT.
+The project uses GitHub Actions for Rust checks and the Zola site build.

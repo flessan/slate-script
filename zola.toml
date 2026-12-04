@@ -10,5 +10,5 @@ generate_feeds = false
 repository_url = "https://github.com/flessan/slate-script"
 docs_url = "/docs/"
 install_command = "curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh"
-quickstart_command = "slate init firefox && slate setup firefox.slate && slate run firefox.slate"
+quickstart_command = "slate tools"
 release_published = false

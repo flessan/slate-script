@@ -4,8 +4,8 @@
 <main>
   <section class="hero">
     <p class="eyebrow">LINUX · TTY · SESSION SETUP</p>
-    <h1>Set up your Linux session.<br><span>Keep it in one script.</span></h1>
-    <p class="hero-copy">Slate Script prepares a TTY-first setup in one place: install the packages, configure the session, and launch the apps you actually use.</p>
+    <h1>Launch your Linux tools.<br><span>Let Slate handle setup.</span></h1>
+    <p class="hero-copy">Type a binary name. Slate checks whether it is installed, detects your Linux system and package manager, then asks before installing anything that is missing.</p>
     <div class="hero-actions">
       <a class="button button-primary" href="/docs/">Read the docs <span aria-hidden="true">→</span></a>
       <a class="button button-quiet" href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">View source ↗</a>
@@ -28,63 +28,57 @@
   <section class="how-section" aria-labelledby="how-title">
     <div class="section-heading">
       <p class="eyebrow">THE FLOW</p>
-      <h2 id="how-title">From a text console to a working session.</h2>
+      <h2 id="how-title">From a binary name to a working tool.</h2>
     </div>
     <div class="steps">
       <article class="step">
         <span class="step-number">01</span>
         <h3>Describe</h3>
-        <p>Write the packages and launch commands in a readable <code>.slate</code> profile.</p>
+        <p>Choose a built-in template or type any binary name.</p>
       </article>
       <article class="step">
         <span class="step-number">02</span>
         <h3>Prepare</h3>
-        <p>Slate checks dependencies, asks before installing packages, and backs up existing config.</p>
+        <p>Slate detects your distro, architecture and package manager, then shows the install plan.</p>
       </article>
       <article class="step">
         <span class="step-number">03</span>
         <h3>Run</h3>
-        <p>Start the configured Xorg session from a real TTY. No full desktop environment required.</p>
+        <p>Slate asks before using sudo, installs only what the template needs, and launches it as your user.</p>
       </article>
     </div>
   </section>
 
   <section class="example-section" aria-labelledby="example-title">
     <div class="example-copy">
-      <p class="eyebrow">A PROFILE, NOT A BLACK BOX</p>
-      <h2 id="example-title">Keep the setup readable.</h2>
-      <p>A Slate profile is plain TOML. You can inspect what it installs and what it launches before applying it.</p>
-      <a class="text-link" href="/docs/">Read the profile guide <span aria-hidden="true">→</span></a>
+      <p class="eyebrow">SMALL TOOL TEMPLATES</p>
+      <h2 id="example-title">No app-specific launcher code.</h2>
+      <p>Tool definitions live in one small tools.toml file. Existing binaries are launched directly; missing tools get a package plan before Slate asks for permission.</p>
+      <a class="text-link" href="/docs/">Read the tool guide <span aria-hidden="true">→</span></a>
     </div>
-    <pre class="code-sample"><code><span class="code-muted"># firefox.slate</span>
-version = 1
-name = "firefox"
-
-[packages]
-manager = "pacman"
-install = [
-  "xorg-server",
-  "xorg-xinit",
-  "openbox",
-  "firefox"
+    <pre class="code-sample"><code><span class="code-muted"># tools.toml</span>
+[[tool]]
+name = "yazi"
+binary = "yazi"
+description = "Terminal file manager"
+packages = ["yazi", "file"]
+optional_packages = [
+  "ffmpeg", "7zip", "jq", "poppler",
+  "fd", "ripgrep", "fzf", "zoxide"
 ]
-
-[session]
-backend = "x11"
-window_manager = ["openbox-session"]
-command = ["firefox"]</code></pre>
+package_managers = ["pacman"]</code></pre>
   </section>
 
   <section class="quickstart">
     <p class="eyebrow">QUICK START</p>
-    <h2>Already have Slate installed?</h2>
+    <h2>Pick a tool or launch a binary directly.</h2>
     <div class="command-row quick-command">
-      <code>{{ config.extra.quickstart_command }}</code>
+      <code>slate tools</code>
       <button class="copy-button" type="button" data-copy="{{ config.extra.quickstart_command }}">
         <span data-copy-label>Copy</span>
       </button>
     </div>
-    <p class="fine-print">Run these commands from a TTY after the first binary release is available. Review the generated profile before running setup.</p>
+    <p class="fine-print">Or launch directly: slate yazi. Any executable already in PATH can be run as slate <binary>.</p>
   </section>
 </main>
 {% endblock content %}

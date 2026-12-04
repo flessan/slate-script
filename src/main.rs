@@ -488,7 +488,7 @@ fn detect_host() -> Result<HostInfo> {
 }
 
 fn print_host(host: &HostInfo) {
-    println!("System:           {}", host.distro_name);
+    println!("System:           {} ({})", host.distro_name, host.distro_id);
     println!("Architecture:     {}", host.architecture);
     println!(
         "Package manager:  {}",
@@ -1164,5 +1164,26 @@ mod tests {
             .replace("backend = \"x11\"", "backend = \"wayland\"");
         let profile: SlateFile = toml::from_str(&source).unwrap();
         assert!(validate_profile(&profile).is_err());
+    }
+
+    #[test]
+    fn loads_the_small_tty_tool_catalog() {
+        let catalog = load_tool_catalog().unwrap();
+        assert_eq!(catalog.version, 1);
+        assert!(catalog.tools.iter().any(|tool| {
+            tool.name == "yazi"
+                && tool.binary == "yazi"
+                && tool.packages.contains(&"file".to_string())
+        }));
+    }
+
+    #[test]
+    fn pacman_install_plan_is_non_interactive_until_confirmed_by_slate() {
+        let manager = PackageManager {
+            id: "pacman",
+            executable: "pacman",
+        };
+        let args = package_manager_args(manager, &["yazi".to_string(), "file".to_string()]);
+        assert_eq!(args, vec!["-S", "--needed", "yazi", "file"]);
     }
 }
