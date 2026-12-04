@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Slate Script - TTY-first Linux session setup{% endblock title %}
+{% block content %}
+<main>
+  <section class="hero">
+    <p class="eyebrow">LINUX · TTY · SESSION SETUP</p>
+    <h1>Set up your Linux session.<br><span>Keep it in one script.</span></h1>
+    <p class="hero-copy">Slate Script prepares a TTY-first setup in one place: install the packages, configure the session, and launch the apps you actually use.</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href="{{ get_url(path='@/docs.md') }}">Read the docs <span aria-hidden="true">→</span></a>
+      <a class="button button-quiet" href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">View source ↗</a>
+    </div>
+    <div class="install-block">
+      <div class="install-label">
+        <span>INSTALL COMMAND</span>
+        <span class="platform-label">Linux · x86_64</span>
+      </div>
+      <div class="command-row">
+        <code>{{ config.extra.install_command }}</code>
+        <button class="copy-button" type="button" data-copy="{{ config.extra.install_command }}">
+          <span data-copy-label>Copy</span>
+        </button>
+      </div>
+      <p class="release-note"><span class="status-dot" aria-hidden="true"></span> The installer is ready; the first prebuilt binary release is not published yet.</p>
+    </div>
+  </section>
+
+  <section class="how-section" aria-labelledby="how-title">
+    <div class="section-heading">
+      <p class="eyebrow">THE FLOW</p>
+      <h2 id="how-title">From a text console to a working session.</h2>
+    </div>
+    <div class="steps">
+      <article class="step">
+        <span class="step-number">01</span>
+        <h3>Describe</h3>
+        <p>Write the packages and launch commands in a readable <code>.slate</code> profile.</p>
+      </article>
+      <article class="step">
+        <span class="step-number">02</span>
+        <h3>Prepare</h3>
+        <p>Slate checks dependencies, asks before installing packages, and backs up existing config.</p>
+      </article>
+      <article class="step">
+        <span class="step-number">03</span>
+        <h3>Run</h3>
+        <p>Start the configured Xorg session from a real TTY. No full desktop environment required.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="example-section" aria-labelledby="example-title">
+    <div class="example-copy">
+      <p class="eyebrow">A PROFILE, NOT A BLACK BOX</p>
+      <h2 id="example-title">Keep the setup readable.</h2>
+      <p>A Slate profile is plain TOML. You can inspect what it installs and what it launches before applying it.</p>
+      <a class="text-link" href="{{ get_url(path='@/docs.md') }}">Read the profile guide <span aria-hidden="true">→</span></a>
+    </div>
+    <pre class="code-sample"><code><span class="code-muted"># firefox.slate</span>
+version = 1
+name = "firefox"
+
+[packages]
+manager = "pacman"
+install = [
+  "xorg-server",
+  "xorg-xinit",
+  "openbox",
+  "firefox"
+]
+
+[session]
+backend = "x11"
+window_manager = ["openbox-session"]
+command = ["firefox"]</code></pre>
+  </section>
+
+  <section class="quickstart">
+    <p class="eyebrow">QUICK START</p>
+    <h2>Already have Slate installed?</h2>
+    <div class="command-row quick-command">
+      <code>{{ config.extra.quickstart_command }}</code>
+      <button class="copy-button" type="button" data-copy="{{ config.extra.quickstart_command }}">
+        <span data-copy-label>Copy</span>
+      </button>
+    </div>
+    <p class="fine-print">Run these commands from a TTY after the first binary release is available. Review the generated profile before running setup.</p>
+  </section>
+</main>
+{% endblock content %}

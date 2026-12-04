@@ -1,0 +1,17 @@
+base_url = "https://slate-script.pages.dev"
+title = "Slate Script"
+description = "Repeatable Linux session setup from the TTY."
+default_language = "en"
+compile_sass = false
+build_search_index = false
+generate_feeds = false
+
+[markdown]
+highlight_code = false
+
+[extra]
+repository_url = "https://github.com/flessan/slate-script"
+docs_url = "/docs/"
+install_command = "curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh"
+quickstart_command = "slate init firefox && slate setup firefox.slate && slate run firefox.slate"
+release_published = false

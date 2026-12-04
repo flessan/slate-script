@@ -1,50 +1,57 @@
 # Slate Script
 
-Slate Script is a terminal-first Linux environment for people who want to use a TTY as their daily starting point without giving up ordinary Linux applications.
+**Prepare and launch a TTY-first Linux session from one readable profile.**
 
-It is not a desktop environment, a dashboard, or a replacement shell. Slate starts as a small command environment, keeps normal Linux commands available, and uses versioned .slate files to prepare repeatable sessions.
+Slate Script puts the repetitive parts of a minimal Linux setup in one place: declare the packages you need, prepare the session configuration, and launch the application from a text console.
+
+It is a setup and session runner that works alongside your existing Linux shell and desktop choices. It is not a replacement shell or a desktop environment.
 
 The first target is Arch Linux and CachyOS.
 
-## Current scope
+## What it does today
 
-- A readline-based terminal shell. Ordinary commands are executed by the user's login shell.
-- Small Slate commands for setup, session launch, diagnostics, and login startup.
-- Declarative .slate session files.
-- Pacman package checks and installation with explicit confirmation.
-- Safe ~/.xinitrc generation with timestamped backups and atomic writes.
-- Optional startup on tty1 after the user logs in. This does not enable automatic login.
-- Prebuilt x86_64 Linux releases, built by GitHub Actions rather than on the target laptop.
+- Reads a versioned `.slate` TOML profile.
+- Checks declared packages and asks before installing missing packages with pacman.
+- Generates `~/.xinitrc` for an Xorg session.
+- Backs up an existing configuration before replacing it.
+- Starts the prepared session with `startx` from a real TTY.
+- Can optionally start the Slate command prompt after a normal tty1 login.
+
+Version 1 supports pacman and Xorg. The general reusable action system, additional session backends, AUR packaging, and first prebuilt release are still in development.
+
+## Website and documentation
+
+The project site is built with Zola. For Cloudflare Pages use:
+
+- Build command: `zola build`
+- Build output directory: `public`
+- Root directory: `/`
 
 ## Install
 
-After the first GitHub Release has been published:
+A user-local installer is provided:
 
 ~~~sh
 curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh
 ~~~
 
-The installer downloads a prebuilt release into ~/.local/bin. It does not use sudo and does not compile anything on your machine.
-
-Make sure ~/.local/bin is in your PATH.
+It downloads a prebuilt binary into `~/.local/bin` and does not compile on the target laptop. This command will work after the first GitHub Release has been published. There is no published binary release yet.
 
 ## First session: Firefox on Xorg + Openbox
 
-Create a starter file:
+Create a starter profile:
 
 ~~~sh
 slate init firefox
 ~~~
 
-Review firefox.slate. The generated example declares Xorg, Openbox, and Firefox.
-
-Prepare the machine:
+Review `firefox.slate`, then prepare the machine:
 
 ~~~sh
 slate setup firefox.slate
 ~~~
 
-Slate checks which packages are missing, asks before installing them with sudo pacman, and then configures ~/.xinitrc. If an existing file would be replaced, Slate asks first and keeps a timestamped backup.
+Slate checks for missing packages and asks before invoking `sudo pacman -S --needed`. The example includes Xorg, xinit, Openbox, and Firefox. Slate then prepares `~/.xinitrc`; an existing file is backed up before replacement, and confirmation is required.
 
 Start the session from a real TTY:
 
@@ -60,74 +67,59 @@ openbox-session &
 exec firefox
 ~~~
 
-Closing Firefox ends the X session and returns control to the text console.
+Closing Firefox exits the X session and returns to the text console.
 
-## Start Slate after login
+## Profile format
 
-To start Slate automatically after a normal login on tty1:
+~~~toml
+version = 1
+name = "firefox"
+description = "A minimal Xorg session that starts Firefox."
 
-~~~sh
-slate startup enable
+[packages]
+manager = "pacman"
+install = ["xorg-server", "xorg-xinit", "openbox", "firefox"]
+
+[session]
+backend = "x11"
+window_manager = ["openbox-session"]
+command = ["firefox"]
 ~~~
 
-This adds a managed block to ~/.bash_profile or ~/.zprofile, depending on the current login shell. It only runs on tty1 and only when no graphical display is active.
+Version 1 accepts argument arrays for the window manager and application command. It does not evaluate arbitrary shell text from a profile.
 
-Remove the block with:
+## Commands
 
-~~~sh
-slate startup disable
-~~~
-
-Slate does not configure getty autologin. You still enter your password normally.
-
-## Slate shell
-
-Run slate without arguments to enter the interactive shell.
-
-Slate-specific commands:
-
-| Command | Action |
+| Command | Purpose |
 | --- | --- |
-| :help | Show Slate commands |
-| :doctor | Check the host |
-| :setup FILE | Prepare a declared session |
-| :run FILE | Start the session |
-| :startup enable | Start Slate on tty1 after login |
-| :startup disable | Remove login startup |
-| :exit | Leave Slate |
+| `slate init NAME` | Create a starter profile |
+| `slate setup FILE` | Install packages and prepare the X session |
+| `slate run FILE` | Launch the configured session |
+| `slate doctor` | Check host requirements |
+| `slate startup enable` | Start the Slate prompt after login on tty1 |
+| `slate startup disable` | Remove the managed startup block |
 
-Other input is passed to your login shell. The cd command is handled by Slate so the current directory stays changed between commands.
+The interactive prompt also passes ordinary Linux commands to the user's login shell. The prompt is a convenience for running Slate commands and system commands together, not a replacement for Bash, Zsh, or another shell.
 
-## Safety and scope
+## Safety
 
-- Package installation uses the system package manager and asks before invoking sudo.
 - Slate never asks for or stores your sudo password.
-- Existing configuration files are backed up before replacement.
-- Generated shell commands are quoted from argument arrays; a .slate file is not evaluated as shell code.
-- Automatic login is deliberately out of scope.
-- Version 1 supports Arch-family systems, pacman, Xorg, and a user-selected window manager/application command.
-- Slate does not install or configure a full desktop environment.
+- Package installation is shown and confirmed before sudo is invoked.
+- Generated configuration is written atomically.
+- Existing `~/.xinitrc` and login profile files are backed up before replacement.
+- Symbolic links are not followed when replacing configuration files.
+- Automatic login is not enabled.
 
 ## Development
 
 ~~~sh
-cargo run
-cargo run -- init firefox
-cargo test
-cargo fmt --all
-cargo clippy --all-targets -- -D warnings
+cargo test --locked
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
 ~~~
 
-The release workflow builds the executable on GitHub Actions. Target machines only download the resulting archive.
-
-## Roadmap
-
-- Better TUI navigation and file operations, informed by Yazi's interaction model.
-- More session backends and application launch profiles.
-- A general task/script runner with explicit, reviewable actions.
-- Additional Linux distributions and package managers.
-- AUR packaging after release artifacts and checksums are stable.
+Rust checks and release builds run on GitHub Actions so a target machine does not need to compile Slate.
 
 ## License
 
-MIT. See LICENSE.
+MIT.
