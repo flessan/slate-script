@@ -1306,7 +1306,7 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                 ]),
                 Line::from(Span::styled(
                     format!("   {description}"),
-                    Style::default().fg(Color::Rgb(145, 158, 171),
+                    Style::default().fg(Color::Rgb(145, 158, 171)),
                 )),
             ])
         })
