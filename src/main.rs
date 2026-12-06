@@ -72,6 +72,12 @@ enum Commands {
         #[arg(short = 'y', long)]
         yes: bool,
     },
+    /// Download and install the latest verified Slate release.
+    Update,
+    /// Remove Slate and its installer-managed shell integration.
+    Uninstall,
+    /// Show project information and support links.
+    About,
     #[command(external_subcommand)]
     External(Vec<OsString>),
 }
@@ -135,6 +141,9 @@ fn run() -> Result<()> {
             extras,
             yes,
         }) => install_named_package(&package, extras, yes),
+        Some(Commands::Update) => update_slate(),
+        Some(Commands::Uninstall) => uninstall_slate(),
+        Some(Commands::About) => print_about(),
         Some(Commands::External(args)) => dispatch_external(&args),
         None => run_interactive(TuiScreen::Home),
     }
@@ -1124,6 +1133,250 @@ fn dispatch_external(args: &[OsString]) -> Result<()> {
     launch_words(&words)
 }
 
+
+fn release_tag_from_json(json: &str) -> Option<String> {
+    let value = json.split_once("\"tag_name\"")?.1.split_once(':')?.1.trim_start();
+    let value = value.strip_prefix('"')?;
+    Some(value.split('"').next()?.to_string())
+}
+
+fn version_parts(version: &str) -> Option<[u64; 3]> {
+    let version = version.trim().strip_prefix('v').unwrap_or(version.trim());
+    let core = version.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let parsed = [
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    ];
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn version_is_newer(latest: &str, current: &str) -> bool {
+    match (version_parts(latest), version_parts(current)) {
+        (Some(latest), Some(current)) => latest > current,
+        _ => false,
+    }
+}
+
+fn check_for_update() -> Option<String> {
+    const CACHE_TTL: u64 = 24 * 60 * 60;
+    let cache_path = home_dir().ok()?.join(".cache/slate/update-check");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+
+    if let Ok(cached) = fs::read_to_string(&cache_path) {
+        let mut lines = cached.lines();
+        if let (Some(timestamp), Some(version)) = (lines.next(), lines.next()) {
+            if timestamp.parse::<u64>().is_ok_and(|timestamp| now.saturating_sub(timestamp) < CACHE_TTL) {
+                return version_is_newer(version, env!("CARGO_PKG_VERSION"))
+                    .then(|| version.to_string());
+            }
+        }
+    }
+
+    if !command_exists("curl") {
+        return None;
+    }
+    let output = Command::new("curl")
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--connect-timeout",
+            "1",
+            "--max-time",
+            "3",
+            "--user-agent",
+            "slate-script-update-check",
+            "https://api.github.com/repos/flessan/slate-script/releases/latest",
+        ])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let json = String::from_utf8(output.stdout).ok()?;
+    let latest = release_tag_from_json(&json)?;
+    if let Some(parent) = cache_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&cache_path, format!("{now}\n{latest}\n"));
+
+    version_is_newer(&latest, env!("CARGO_PKG_VERSION")).then_some(latest)
+}
+
+fn open_url(url: &'static str) -> Result<()> {
+    if (env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some())
+        && command_exists("xdg-open")
+    {
+        Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .context("Could not open the URL with xdg-open")?;
+    } else {
+        println!("Open this URL in a browser: {url}");
+    }
+    Ok(())
+}
+
+fn print_about() -> Result<()> {
+    println!("Slate Script v{}", env!("CARGO_PKG_VERSION"));
+    println!("A lightweight, TTY-first Linux launcher and setup runner.");
+    println!();
+    println!("Website:  https://slate.dotfiles.qzz.io/");
+    println!("Manual:   https://slate.dotfiles.qzz.io/docs/");
+    println!("Source:   https://github.com/flessan/slate-script");
+    println!("Support:  https://tako.id/fLeSs/gift");
+    Ok(())
+}
+
+fn update_slate() -> Result<()> {
+    let target = env::current_exe().context("Could not locate the running Slate executable")?;
+    let target_text = target.to_str().context("The Slate executable path is not valid UTF-8")?;
+    println!("Installed binary: {}", target.display());
+    if !confirm("Download and install the latest verified Slate release?", false)? {
+        bail!("Update cancelled");
+    }
+
+    let script_path = env::temp_dir().join(format!("slate-installer-{}.sh", std::process::id()));
+    fs::write(&script_path, include_str!("../install.sh"))
+        .with_context(|| format!("Could not prepare {}", script_path.display()))?;
+    let result = Command::new("sh")
+        .arg(&script_path)
+        .arg("--update")
+        .arg(target_text)
+        .status()
+        .context("Could not run the Slate updater");
+    let _ = fs::remove_file(&script_path);
+    let status = result?;
+    if !status.success() {
+        bail!("The update installer exited with status {status}");
+    }
+    println!("Slate was updated. Start a new process to use the new version.");
+    Ok(())
+}
+
+fn strip_marked_block(contents: &str, start_marker: &str, end_marker: &str) -> Result<(String, bool)> {
+    let start_count = contents.matches(start_marker).count();
+    let end_count = contents.matches(end_marker).count();
+    if start_count == 0 && end_count == 0 {
+        return Ok((contents.to_string(), false));
+    }
+    if start_count != 1 || end_count != 1 {
+        bail!("Multiple or incomplete Slate-managed shell blocks were found; leaving the file untouched");
+    }
+    let start = contents.find(start_marker).context("Missing block start marker")?;
+    let end = contents.find(end_marker).context("Missing block end marker")?;
+    if end < start {
+        bail!("Invalid Slate-managed shell block; leaving the file untouched");
+    }
+    let mut after = end + end_marker.len();
+    if contents.as_bytes().get(after) == Some(&b'\n') {
+        after += 1;
+    }
+    let mut updated = String::with_capacity(contents.len());
+    updated.push_str(&contents[..start]);
+    updated.push_str(&contents[after..]);
+    Ok((updated, true))
+}
+
+fn strip_installer_path_entries(contents: &str) -> (String, bool) {
+    let mut lines = contents.lines().peekable();
+    let mut kept = Vec::new();
+    let mut changed = false;
+    while let Some(line) = lines.next() {
+        if line == "# Added by Slate Script installer" {
+            let _ = lines.next();
+            changed = true;
+        } else {
+            kept.push(line);
+        }
+    }
+    let mut updated = kept.join("\n");
+    if contents.ends_with('\n') && !updated.is_empty() {
+        updated.push('\n');
+    }
+    (updated, changed)
+}
+
+fn remove_managed_shell_integration(home: &Path) -> Result<()> {
+    for name in [".bashrc", ".zshrc", ".profile", ".bash_profile", ".zprofile"] {
+        let path = home.join(name);
+        let Ok(contents) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let (without_startup, startup_changed) =
+            strip_marked_block(&contents, START_MARKER, END_MARKER)?;
+        let (updated, path_changed) = strip_installer_path_entries(&without_startup);
+        if startup_changed || path_changed {
+            save_profile(&path, &updated)?;
+            println!("Removed Slate shell integration from {}", path.display());
+        }
+    }
+
+    let fish_path = home.join(".config/fish/conf.d/slate-path.fish");
+    match fs::symlink_metadata(&fish_path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            bail!("{} is a symbolic link; refusing to remove it", fish_path.display());
+        }
+        Ok(_) => {
+            let contents = fs::read_to_string(&fish_path)
+                .with_context(|| format!("Could not read {}", fish_path.display()))?;
+            if contents.lines().all(|line| line.trim().is_empty() || line.starts_with("fish_add_path --global ")) {
+                fs::remove_file(&fish_path)
+                    .with_context(|| format!("Could not remove {}", fish_path.display()))?;
+                println!("Removed Slate PATH configuration from {}", fish_path.display());
+            } else {
+                println!("Kept modified Fish configuration: {}", fish_path.display());
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| format!("Could not inspect {}", fish_path.display())),
+    }
+    Ok(())
+}
+
+fn remove_installed_binary(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied && !is_root() && command_exists("sudo") => {
+            let status = Command::new("sudo")
+                .arg("rm")
+                .arg("-f")
+                .arg(path)
+                .status()
+                .context("Could not start sudo to remove Slate")?;
+            if !status.success() {
+                bail!("sudo rm exited with status {status}");
+            }
+            Ok(())
+        }
+        Err(error) => Err(error).with_context(|| format!("Could not remove {}", path.display())),
+    }
+}
+
+fn uninstall_slate() -> Result<()> {
+    let executable = env::current_exe().context("Could not locate the running Slate executable")?;
+    println!("Slate executable: {}", executable.display());
+    println!("Your .xinitrc, backups, and .slate profiles will be kept.");
+    if !confirm("Remove Slate and its installer-managed shell entries?", false)? {
+        bail!("Uninstall cancelled");
+    }
+
+    remove_managed_shell_integration(&home_dir()?)?;
+    let cache = home_dir()?.join(".cache/slate");
+    let _ = fs::remove_file(cache.join("update-check"));
+    let _ = fs::remove_dir(&cache);
+    remove_installed_binary(&executable)?;
+    println!("Slate was uninstalled.");
+    Ok(())
+}
+
 fn doctor() -> Result<()> {
     let host = detect_host()?;
     print_host(&host);
@@ -1369,6 +1622,7 @@ fn home_dir() -> Result<PathBuf> {
 enum TuiScreen {
     Home,
     Tools,
+    About,
     Input(InputMode),
 }
 
@@ -1384,6 +1638,9 @@ enum TuiAction {
     Launch(String),
     Install(String),
     Doctor,
+    Update,
+    Uninstall,
+    OpenUrl(&'static str),
 }
 
 struct TuiApp {
@@ -1393,6 +1650,7 @@ struct TuiApp {
     input: String,
     tools: Vec<ToolTemplate>,
     host: HostInfo,
+    update_available: Option<String>,
 }
 
 struct TerminalCleanup;
@@ -1415,6 +1673,7 @@ fn run_interactive(start_screen: TuiScreen) -> Result<()> {
 
     let host = detect_host()?;
     let tools = load_tool_catalog()?.tools;
+    let update_available = check_for_update();
     let mut app = TuiApp {
         screen: start_screen,
         home_selection: 0,
@@ -1422,6 +1681,7 @@ fn run_interactive(start_screen: TuiScreen) -> Result<()> {
         input: String::new(),
         tools,
         host,
+        update_available,
     };
 
     let action = {
@@ -1455,6 +1715,9 @@ fn run_interactive(start_screen: TuiScreen) -> Result<()> {
         TuiAction::Launch(input) => launch_from_input(&input),
         TuiAction::Install(package) => install_named_package(&package, false, false),
         TuiAction::Doctor => doctor(),
+        TuiAction::Update => update_slate(),
+        TuiAction::Uninstall => uninstall_slate(),
+        TuiAction::OpenUrl(url) => open_url(url),
     }
 }
 
@@ -1470,15 +1733,19 @@ fn handle_tui_key(key: KeyEvent, app: &mut TuiApp) -> Option<TuiAction> {
     match app.screen {
         TuiScreen::Home => match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
-                app.home_selection = if app.home_selection == 0 { 4 } else { app.home_selection - 1 };
+                app.home_selection = if app.home_selection == 0 { 7 } else { app.home_selection - 1 };
             }
             KeyCode::Down | KeyCode::Char('j') => {
-                app.home_selection = (app.home_selection + 1) % 5;
+                app.home_selection = (app.home_selection + 1) % 8;
             }
             KeyCode::Char('1') => app.home_selection = 0,
             KeyCode::Char('2') => app.home_selection = 1,
             KeyCode::Char('3') => app.home_selection = 2,
             KeyCode::Char('4') => app.home_selection = 3,
+            KeyCode::Char('5') => app.home_selection = 4,
+            KeyCode::Char('6') => app.home_selection = 5,
+            KeyCode::Char('7') => app.home_selection = 6,
+            KeyCode::Char('8') => app.home_selection = 7,
             KeyCode::Enter => return activate_home_item(app),
             KeyCode::Char('q') | KeyCode::Esc => return Some(TuiAction::Exit),
             _ => {}
@@ -1501,6 +1768,12 @@ fn handle_tui_key(key: KeyEvent, app: &mut TuiApp) -> Option<TuiAction> {
                     return Some(TuiAction::Launch(tool.binary.clone()));
                 }
             }
+            KeyCode::Esc | KeyCode::Char('q') => app.screen = TuiScreen::Home,
+            _ => {}
+        },
+        TuiScreen::About => match key.code {
+            KeyCode::Char('o') => return Some(TuiAction::OpenUrl("https://github.com/flessan/slate-script")),
+            KeyCode::Char('d') => return Some(TuiAction::OpenUrl("https://tako.id/fLeSs/gift")),
             KeyCode::Esc | KeyCode::Char('q') => app.screen = TuiScreen::Home,
             _ => {}
         },
@@ -1550,6 +1823,12 @@ fn activate_home_item(app: &mut TuiApp) -> Option<TuiAction> {
             None
         }
         3 => Some(TuiAction::Doctor),
+        4 => Some(TuiAction::Update),
+        5 => {
+            app.screen = TuiScreen::About;
+            None
+        }
+        6 => Some(TuiAction::Uninstall),
         _ => Some(TuiAction::Exit),
     }
 }
@@ -1601,6 +1880,7 @@ fn render_tui(frame: &mut Frame<'_>, app: &TuiApp) {
     match app.screen {
         TuiScreen::Home => render_home(frame, root[1], app),
         TuiScreen::Tools => render_tools(frame, root[1], app),
+        TuiScreen::About => render_about(frame, root[1]),
         TuiScreen::Input(mode) => render_input(frame, root[1], app, mode),
     }
 
@@ -1630,6 +1910,9 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         ("Browse tool templates", "Choose from Slate's built-in tools"),
         ("Install a package", "Use your detected system package manager"),
         ("System diagnostics", "Check your system and available tools"),
+        ("Update Slate", "Download the latest verified release"),
+        ("About & support", "Project details, source, and donation link"),
+        ("Uninstall Slate", "Remove Slate and its managed shell entries"),
         ("Exit Slate", "Return to your terminal"),
     ];
 
@@ -1682,6 +1965,14 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .package_manager
         .map(|package_manager| package_manager.id)
         .unwrap_or("not detected");
+    let update_line = if let Some(version) = &app.update_available {
+        Line::from(Span::styled(
+            format!("Update available: {version} · run slate update"),
+            Style::default().fg(Color::Rgb(255, 205, 115)).add_modifier(Modifier::BOLD),
+        ))
+    } else {
+        Line::from(format!("Slate version {}", env!("CARGO_PKG_VERSION")))
+    };
     let system = Paragraph::new(vec![
         Line::from(Span::styled(
             app.host.distro_name.as_str(),
@@ -1689,6 +1980,7 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         )),
         Line::from(format!("Architecture   {}", app.host.architecture)),
         Line::from(format!("Package manager {manager}")),
+        update_line,
         Line::from(Span::styled(
             "Applications run as your regular user.",
             Style::default().fg(Color::Rgb(145, 158, 171)),
@@ -1727,6 +2019,35 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         )
         .wrap(Wrap { trim: true });
     frame.render_widget(templates, right[1]);
+}
+
+fn render_about(frame: &mut Frame<'_>, area: Rect) {
+    let lines = vec![
+        Line::from(Span::styled(
+            format!("Slate Script v{}", env!("CARGO_PKG_VERSION")),
+            Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
+        )),
+        Line::from("A lightweight, TTY-first Linux launcher and setup runner."),
+        Line::from(""),
+        Line::from(Span::styled("PROJECT", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD))),
+        Line::from("https://slate.dotfiles.qzz.io/"),
+        Line::from("https://slate.dotfiles.qzz.io/docs/"),
+        Line::from("https://github.com/flessan/slate-script"),
+        Line::from(""),
+        Line::from(Span::styled("SUPPORT THE DEVELOPER", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD))),
+        Line::from("https://tako.id/fLeSs/gift"),
+        Line::from(""),
+        Line::from("Press o to open the source code, d to donate, or Esc to return."),
+    ];
+    let panel = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .title("  ABOUT SLATE  ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(panel, area);
 }
 
 fn render_tools(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
@@ -2078,5 +2399,37 @@ mod tests {
         };
         let args = package_manager_args(manager, &["yazi".to_string(), "file".to_string()]);
         assert_eq!(args, vec!["-S", "--needed", "--noconfirm", "yazi", "file"]);
+    }
+
+    #[test]
+    fn parses_latest_release_tag() {
+        assert_eq!(
+            release_tag_from_json(r#"{"tag_name":"v0.1.1","name":"Release"}"#),
+            Some("v0.1.1".to_string())
+        );
+    }
+
+    #[test]
+    fn compares_release_versions_numerically() {
+        assert!(version_is_newer("v0.10.0", "0.9.9"));
+        assert!(version_is_newer("0.1.2", "0.1.1"));
+        assert!(!version_is_newer("v0.1.1", "0.1.1"));
+        assert!(!version_is_newer("v0.1.0", "0.1.1"));
+    }
+
+    #[test]
+    fn removes_only_the_marked_startup_block() {
+        let source = "before\n# >>> slate-script >>>\nexec slate\n# <<< slate-script <<<\nafter\n";
+        let (updated, changed) = strip_marked_block(source, START_MARKER, END_MARKER).unwrap();
+        assert!(changed);
+        assert_eq!(updated, "before\nafter\n");
+    }
+
+    #[test]
+    fn removes_only_the_installer_path_entry() {
+        let source = "keep-this\n# Added by Slate Script installer\nexport PATH=\"/usr/local/bin:$PATH\"\nkeep-that\n";
+        let (updated, changed) = strip_installer_path_entries(source);
+        assert!(changed);
+        assert_eq!(updated, "keep-this\nkeep-that\n");
     }
 }

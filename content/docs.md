@@ -140,6 +140,9 @@ command = ["firefox"]
 | `slate shell` | Open the optional interactive command prompt |
 | `slate install PACKAGE` | Install a package without launching it |
 | `slate install yazi --extras` | Install Yazi optional integrations |
+| `slate update` | Install the latest checksum-verified release |
+| `slate uninstall` | Remove Slate and managed shell integration |
+| `slate about` | Show project and support links |
 | `slate doctor` | Show detected host and common TTY tools |
 | `slate init NAME` | Create a starter Xorg session |
 | `slate setup FILE` | Prepare an Xorg session |
@@ -157,21 +160,19 @@ curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 
 It downloads and verifies the Linux binary, then uses `sudo install` to place it at `/usr/local/bin/slate`. This is a standard system PATH location, so no manual PATH setup is normally required. The installer itself runs as your regular user and elevates only the final file installation. When `sudo` is unavailable, it falls back to `~/.local/bin` and configures the shell PATH.
 
+## Update Slate
+
+Run `slate update` or choose **Update Slate** from the dashboard. When the dashboard opens, Slate checks GitHub Releases at most once per day and displays a notice when a newer version is available. The update archive is SHA-256 verified before the currently installed binary is replaced.
+
+## About and support
+
+Run `slate about` or choose **About & support** in the dashboard to view the project site, manual, source repository, and donation page.
+
 ## Uninstall Slate
 
-System-wide installation:
+Run `slate uninstall` or choose **Uninstall Slate** from the dashboard. Slate asks for confirmation, removes the executable currently running, and cleans up installer-managed PATH and TTY startup entries. It uses sudo only when the executable is in a protected system directory.
 
-~~~sh
-sudo rm -f /usr/local/bin/slate
-~~~
-
-Per-user installation:
-
-~~~sh
-rm -f ~/.local/bin/slate
-~~~
-
-Run `slate startup disable` before removing the binary if automatic TTY startup was enabled. Slate deliberately leaves `~/.xinitrc`, its backups, and `.slate` profile files untouched; inspect them before deleting because they may contain user configuration. Remove the Slate Script PATH block from your shell startup file if the installer added one. For Fish, the generated file is `~/.config/fish/conf.d/slate-path.fish`.
+The command deliberately preserves `~/.xinitrc`, its backups, and `.slate` profile files. Modified Fish configuration is left in place rather than being removed automatically.
 
 ## Current limits
 

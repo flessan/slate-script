@@ -139,6 +139,9 @@ command = ["firefox"]
 | `slate shell` | Open the optional interactive command prompt |
 | `slate install PACKAGE` | Install a package without launching it |
 | `slate install yazi --extras` | Install Yazi and optional preview/search integrations |
+| `slate update` | Download and install the latest verified Slate release |
+| `slate uninstall` | Remove Slate and installer-managed shell integration |
+| `slate about` | Show project, documentation, and support links |
 | `slate doctor` | Detect the host and check common TTY tools |
 | `slate init NAME` | Create a starter Xorg session profile |
 | `slate setup FILE` | Install profile packages and configure Xorg |
@@ -160,21 +163,29 @@ curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 
 The installer downloads and verifies a prebuilt Linux archive, then uses `sudo` only to place the executable at `/usr/local/bin/slate`. That directory is normally already in the system PATH, so no manual PATH editing or shell restart is needed. The installer itself runs as your regular user. When `sudo` is unavailable, it falls back to `~/.local/bin` and configures your shell PATH.
 
+## Update Slate
+
+Open the dashboard and choose **Update Slate**, or run:
+
+~~~sh
+slate update
+~~~
+
+Slate checks GitHub Releases when the interactive dashboard opens, at most once every 24 hours. An available update appears in the machine panel; offline checks fail silently. The updater downloads the latest Linux archive, verifies its SHA-256 checksum, and replaces the currently running installation path. It does not switch a per-user install into a system-wide install.
+
+## About and support
+
+Choose **About & support** in the dashboard or run `slate about`. It shows the project website, manual, source repository, and the developer's support page. The donation link is also available from that screen.
+
 ## Uninstall Slate
 
-If Slate was installed system-wide:
+Choose **Uninstall Slate** in the dashboard or run:
 
 ~~~sh
-sudo rm -f /usr/local/bin/slate
+slate uninstall
 ~~~
 
-If it was installed for the current user:
-
-~~~sh
-rm -f ~/.local/bin/slate
-~~~
-
-If you enabled automatic startup, run `slate startup disable` before removing the binary. Slate leaves `~/.xinitrc`, its timestamped backups, and your `.slate` profile files untouched because they may contain configuration you want to keep. Review and remove those files manually only when you no longer need them. If the installer added a PATH entry, remove the Slate Script block from the shell startup file or delete `~/.config/fish/conf.d/slate-path.fish` when using Fish.
+Slate removes only the executable currently running and installer-managed PATH/startup entries. It asks for confirmation and uses sudo only when the binary is in a protected system directory. Your `~/.xinitrc`, timestamped backups, and `.slate` profiles are preserved. Modified Fish configuration is also kept rather than being deleted automatically.
 
 ## Development
 

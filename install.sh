@@ -3,6 +3,25 @@ set -eu
 
 SYSTEM_INSTALL_DIR="/usr/local/bin"
 USER_INSTALL_DIR="$HOME/.local/bin"
+MODE="install"
+UPDATE_TARGET=""
+if [ "$#" -gt 0 ]; then
+    if [ "$1" = "--update" ] && [ "$#" -eq 2 ]; then
+        MODE="update"
+        UPDATE_TARGET="$2"
+        case "$UPDATE_TARGET" in
+            /*) ;;
+            *)
+                echo "Update target must be an absolute path." >&2
+                exit 1
+                ;;
+        esac
+    else
+        echo "Usage: install.sh [--update /absolute/path/to/slate]" >&2
+        exit 1
+    fi
+fi
+
 ASSET="slate-x86_64-unknown-linux-gnu.tar.gz"
 RELEASE_URL="https://github.com/flessan/slate-script/releases/latest/download"
 
@@ -16,7 +35,7 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 
-for tool in curl tar sha256sum install grep sed basename; do
+for tool in curl tar sha256sum install grep sed basename mv; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Required command not found: $tool" >&2
         exit 1
@@ -24,7 +43,18 @@ for tool in curl tar sha256sum install grep sed basename; do
 done
 
 temporary="$(mktemp -d)"
-trap 'rm -rf "$temporary"' EXIT HUP INT TERM
+STAGED_TARGET=""
+cleanup() {
+    rm -rf "$temporary"
+    if [ -n "$STAGED_TARGET" ]; then
+        rm -f "$STAGED_TARGET" 2>/dev/null || {
+            if command -v sudo >/dev/null 2>&1; then
+                sudo rm -f "$STAGED_TARGET" 2>/dev/null || true
+            fi
+        }
+    fi
+}
+trap cleanup EXIT HUP INT TERM
 
 download_asset() {
     url="$1"
@@ -45,6 +75,26 @@ download_asset "$RELEASE_URL/$ASSET.sha256" "$temporary/$ASSET.sha256"
 )
 
 tar -xzf "$temporary/$ASSET" -C "$temporary"
+
+if [ "$MODE" = "update" ]; then
+    target_directory="$(dirname "$UPDATE_TARGET")"
+    staged_target="$target_directory/.slate-update-$"
+    STAGED_TARGET="$staged_target"
+    echo "Updating Slate at $UPDATE_TARGET."
+    if [ -w "$target_directory" ]; then
+        install -m 0755 "$temporary/slate" "$staged_target"
+        mv -f "$staged_target" "$UPDATE_TARGET"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo install -D -m 0755 "$temporary/slate" "$staged_target"
+        sudo mv -f "$staged_target" "$UPDATE_TARGET"
+    else
+        echo "Cannot write to $target_directory and sudo is unavailable." >&2
+        exit 1
+    fi
+    STAGED_TARGET=""
+    echo "Update installed successfully."
+    exit 0
+fi
 
 ensure_path() {
     directory="$1"
