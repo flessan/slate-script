@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use dialoguer::Select;
 use rustyline::{error::ReadlineError, DefaultEditor};
 use serde::Deserialize;
@@ -41,6 +41,8 @@ enum Commands {
     Run { file: PathBuf },
     /// Check the host for the tools Slate needs.
     Doctor,
+    /// Open Slate's interactive command prompt.
+    Shell,
     /// Start or stop Slate after logging in on tty1.
     Startup {
         #[command(subcommand)]
@@ -110,6 +112,7 @@ fn run() -> Result<()> {
         Some(Commands::Setup { file, yes }) => setup_profile(&file, yes),
         Some(Commands::Run { file }) => run_profile(&file),
         Some(Commands::Doctor) => doctor(),
+        Some(Commands::Shell) => repl(),
         Some(Commands::Startup { action }) => match action {
             StartupAction::Enable { tty } => update_startup(true, &tty),
             StartupAction::Disable => update_startup(false, "/dev/tty1"),
@@ -121,7 +124,11 @@ fn run() -> Result<()> {
             yes,
         }) => install_named_package(&package, extras, yes),
         Some(Commands::External(args)) => dispatch_external(&args),
-        None => repl(),
+        None => {
+            Cli::command().print_help()?;
+            println!();
+            Ok(())
+        }
     }
 }
 
@@ -1022,21 +1029,36 @@ fn home_dir() -> Result<PathBuf> {
         .context("HOME is not set to an absolute path")
 }
 
+fn run_slate_command(args: &[String]) -> Result<()> {
+    if args.is_empty() {
+        Cli::command().print_help()?;
+        println!();
+        return Ok(());
+    }
+
+    let executable = env::current_exe().context("Could not locate the running Slate executable")?;
+    let status = Command::new(executable)
+        .args(args)
+        .status()
+        .context("Could not run Slate")?;
+
+    if !status.success() {
+        println!("Slate command exited with status {status}");
+    }
+    Ok(())
+}
+
 fn repl() -> Result<()> {
     let mut editor = DefaultEditor::new().context("Could not initialize terminal input")?;
-    let user = env::var("USER").unwrap_or_else(|_| "user".to_string());
-    let host = fs::read_to_string("/etc/hostname")
-        .unwrap_or_else(|_| "linux\n".to_string())
-        .trim()
-        .to_string();
 
     println!("Slate Script {}", env!("CARGO_PKG_VERSION"));
     println!("Type :help for Slate commands. Linux commands run through your login shell.");
+    println!("Use `slate NAME` here to run the regular Slate launcher.");
     println!();
 
     loop {
         let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("?"));
-        let prompt = format!("{user}@{host} {} $ ", display_path(&cwd));
+        let prompt = format!("slate:{}> ", display_path(&cwd));
         let line = match editor.readline(&prompt) {
             Ok(line) => line,
             Err(ReadlineError::Interrupted) => {
@@ -1083,6 +1105,7 @@ fn repl() -> Result<()> {
                     Some("disable") => update_startup(false, "/dev/tty1")?,
                     _ => println!("Usage: :startup enable|disable"),
                 },
+                "slate" => run_slate_command(&words[1..])?,
                 "cd" => change_directory(&words)?,
                 name if should_dispatch_binary(&line, name) => {
                     let args: Vec<OsString> = words[1..].iter().map(OsString::from).collect();
@@ -1125,7 +1148,7 @@ fn change_directory(words: &[String]) -> Result<()> {
 
 
 fn should_dispatch_binary(line: &str, command: &str) -> bool {
-    if command.starts_with(':') {
+    if command.starts_with(':') || command == "slate" {
         return false;
     }
 
@@ -1217,6 +1240,7 @@ mod tests {
     fn simple_binary_commands_use_the_tool_dispatcher() {
         assert!(should_dispatch_binary("yazi", "yazi"));
         assert!(should_dispatch_binary("nvim README.md", "nvim"));
+        assert!(!should_dispatch_binary("slate firefox", "slate"));
         assert!(!should_dispatch_binary("export EDITOR=nvim", "export"));
         assert!(!should_dispatch_binary("ls *.toml", "ls"));
         assert!(!should_dispatch_binary("ls | head", "ls"));
