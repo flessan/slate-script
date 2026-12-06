@@ -767,6 +767,11 @@ fn execute_binary(binary: &str, args: &[OsString]) -> Result<()> {
 }
 
 fn launch_named_tool(name: &str, args: &[OsString]) -> Result<()> {
+    let has_display = env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some();
+    if requires_graphical_display(name) && !has_display {
+        return launch_graphical_from_tty(name, args);
+    }
+
     if command_is_available(name) {
         return execute_binary(name, args);
     }
@@ -802,6 +807,109 @@ fn launch_named_tool(name: &str, args: &[OsString]) -> Result<()> {
     }
 
     execute_binary(binary, args)
+}
+
+fn launch_graphical_from_tty(binary: &str, args: &[OsString]) -> Result<()> {
+    if !io::stdin().is_terminal() {
+        bail!("Launching {binary} from a text-only session requires a local TTY. Open Slate on tty1.");
+    }
+    if !is_arch_family() || !command_exists("pacman") {
+        bail!("Automatic Xorg/Openbox setup currently supports Arch Linux, CachyOS, and Arch-based systems.");
+    }
+
+    let host = detect_host()?;
+    let packages = graphical_session_packages(binary)?;
+    let missing: Vec<String> = packages
+        .iter()
+        .filter(|package| !package_installed(package))
+        .cloned()
+        .collect();
+
+    let mut command = vec![binary.to_string()];
+    for argument in args {
+        command.push(
+            argument
+                .to_str()
+                .context("GUI application arguments must be valid UTF-8 to write the Xorg session")?
+                .to_string(),
+        );
+    }
+
+    let profile = SlateFile {
+        version: 1,
+        name: Path::new(binary)
+            .file_name()
+            .and_then(OsStr::to_str)
+            .unwrap_or(binary)
+            .to_string(),
+        description: Some("Slate automatic minimal Xorg session".to_string()),
+        packages: PackageConfig {
+            manager: "pacman".to_string(),
+            install: packages.clone(),
+        },
+        session: SessionConfig {
+            backend: "x11".to_string(),
+            window_manager: vec!["openbox-session".to_string()],
+            command,
+        },
+    };
+    let xinitrc_contents = render_xinitrc(&profile);
+    let xinitrc_path = home_dir()?.join(".xinitrc");
+    let current_xinitrc = match fs::symlink_metadata(&xinitrc_path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            bail!(
+                "{} is a symbolic link; refusing to replace it",
+                xinitrc_path.display()
+            );
+        }
+        Ok(_) => Some(
+            fs::read_to_string(&xinitrc_path)
+                .with_context(|| format!("Could not read {}", xinitrc_path.display()))?,
+        ),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("Could not inspect {}", xinitrc_path.display()));
+        }
+    };
+    let needs_xinitrc_update = current_xinitrc.as_deref() != Some(xinitrc_contents.as_str());
+
+    println!();
+    println!("Slate needs a small graphical session to launch {binary} from TTY.");
+    println!("Desktop: Xorg + Openbox (minimal, no display manager)");
+    println!("Application: {binary}");
+    if missing.is_empty() {
+        println!("Packages: all required packages are already installed");
+    } else {
+        println!("Packages to install: {}", missing.join(" "));
+    }
+    if needs_xinitrc_update {
+        println!("Session config: {} will be created or updated", xinitrc_path.display());
+        if current_xinitrc.is_some() {
+            println!("A timestamped backup will be created before replacing it.");
+        }
+    } else {
+        println!("Session config: existing Slate configuration is ready");
+    }
+
+    if !missing.is_empty() || needs_xinitrc_update {
+        if !confirm("Prepare the graphical session and launch the application?", false)? {
+            bail!("Graphical session setup cancelled");
+        }
+    }
+
+    if !missing.is_empty() {
+        install_packages(&host, &missing, true)?;
+    }
+    if needs_xinitrc_update {
+        write_xinitrc(&xinitrc_contents, true)?;
+    }
+
+    if !command_is_available(binary) {
+        bail!("The packages were installed, but executable {binary:?} is still not available in PATH.");
+    }
+
+    start_x_session(binary)
 }
 
 fn dispatch_external(args: &[OsString]) -> Result<()> {
