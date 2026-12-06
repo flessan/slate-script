@@ -1879,18 +1879,6 @@ fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
         .split(vertical[1])[1]
 }
 
-fn parse_launch_input(input: &str) -> Result<(String, Vec<OsString>)> {
-    let mut words = shell_words::split(input).context("Could not parse the launch command")?;
-    if words.first().is_some_and(|word| word == "slate") {
-        words.remove(0);
-    }
-    let Some(binary) = words.first().cloned() else {
-        bail!("Enter an application name, such as firefox or yazi");
-    };
-    let arguments = words[1..].iter().map(OsString::from).collect();
-    Ok((binary, arguments))
-}
-
 fn launch_from_input(input: &str) -> Result<()> {
     let mut words = shell_words::split(input).context("Could not parse the launch command")?;
     if words.first().is_some_and(|word| word == "slate") {
@@ -2042,16 +2030,18 @@ mod tests {
 
     #[test]
     fn launch_input_accepts_a_command_with_arguments() {
-        let (binary, arguments) = parse_launch_input("nvim README.md").unwrap();
-        assert_eq!(binary, "nvim");
-        assert_eq!(arguments, vec![OsString::from("README.md")]);
+        let commands = parse_launch_commands(&["nvim".to_string(), "README.md".to_string()]).unwrap();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].binary, "nvim");
+        assert_eq!(commands[0].arguments, vec!["README.md"]);
     }
 
     #[test]
     fn launch_input_recovers_from_a_repeated_slate_prefix() {
-        let (binary, arguments) = parse_launch_input("slate firefox").unwrap();
-        assert_eq!(binary, "firefox");
-        assert!(arguments.is_empty());
+        let commands = parse_launch_commands(&["slate".to_string(), "firefox".to_string()]).unwrap();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].binary, "firefox");
+        assert!(commands[0].arguments.is_empty());
     }
 
     #[test]
