@@ -1343,7 +1343,7 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .unwrap_or("not detected");
     let system = Paragraph::new(vec![
         Line::from(Span::styled(
-            &app.host.distro_name,
+            app.host.distro_name.as_str(),
             Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
         )),
         Line::from(format!("Architecture   {}", app.host.architecture)),
@@ -1370,7 +1370,7 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         let state = if command_is_available(&tool.binary) {
             Span::styled("ready", Style::default().fg(Color::Rgb(147, 205, 150)))
         } else {
-            Span::styled("install on launch", Style::default().fg(Color::Rgb(220, 190, 125))
+            Span::styled("install on launch", Style::default().fg(Color::Rgb(220, 190, 125))),
         };
         tool_lines.push(Line::from(vec![
             Span::styled(format!("  {:<10}", tool.name), Style::default().fg(Color::Rgb(190, 205, 217))),
@@ -1441,11 +1441,11 @@ fn render_tools(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let details = if let Some(tool) = selected {
         vec![
             Line::from(Span::styled(
-                &tool.name,
+                tool.name.as_str(),
                 Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
-            Line::from(&tool.description),
+            Line::from(tool.description.as_str()),
             Line::from(""),
             Line::from(Span::styled(
                 format!("Binary: {}", tool.binary),
