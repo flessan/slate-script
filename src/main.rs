@@ -1,7 +1,19 @@
 use anyhow::{bail, Context, Result};
-use clap::{CommandFactory, Parser, Subcommand};
-use dialoguer::Select;
-use rustyline::{error::ReadlineError, DefaultEditor};
+use clap::{Parser, Subcommand};
+use crossterm::{
+    cursor::{Hide, Show},
+    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    execute,
+    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use ratatui::{
+    backend::CrosstermBackend,
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
+    Frame, Terminal,
+};
 use serde::Deserialize;
 use std::{
     env,
@@ -10,7 +22,7 @@ use std::{
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const START_MARKER: &str = "# >>> slate-script >>>";
@@ -112,23 +124,19 @@ fn run() -> Result<()> {
         Some(Commands::Setup { file, yes }) => setup_profile(&file, yes),
         Some(Commands::Run { file }) => run_profile(&file),
         Some(Commands::Doctor) => doctor(),
-        Some(Commands::Shell) => repl(),
+        Some(Commands::Shell) => run_interactive(TuiScreen::Home),
         Some(Commands::Startup { action }) => match action {
             StartupAction::Enable { tty } => update_startup(true, &tty),
             StartupAction::Disable => update_startup(false, "/dev/tty1"),
         },
-        Some(Commands::Tools) => tools_menu(),
+        Some(Commands::Tools) => run_interactive(TuiScreen::Tools),
         Some(Commands::Install {
             package,
             extras,
             yes,
         }) => install_named_package(&package, extras, yes),
         Some(Commands::External(args)) => dispatch_external(&args),
-        None => {
-            Cli::command().print_help()?;
-            println!();
-            Ok(())
-        }
+        None => run_interactive(TuiScreen::Home),
     }
 }
 
@@ -566,7 +574,7 @@ fn validate_package_name(package: &str) -> Result<()> {
 
 fn package_manager_args(manager: PackageManager, packages: &[String]) -> Vec<String> {
     let mut args = match manager.id {
-        "pacman" => vec!["-S".to_string(), "--needed".to_string()],
+        "pacman" => vec!["-S".to_string(), "--needed".to_string(), "--noconfirm".to_string()],
         "apt" => vec!["install".to_string()],
         "dnf" => vec!["install".to_string()],
         "zypper" => vec!["install".to_string()],
@@ -689,7 +697,36 @@ fn command_is_available(command: &str) -> bool {
     command_exists(command)
 }
 
+fn requires_graphical_display(binary: &str) -> bool {
+    let name = Path::new(binary)
+        .file_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or(binary)
+        .to_ascii_lowercase();
+
+    matches!(
+        name.as_str(),
+        "firefox" | "firefox-esr" | "chromium" | "chromium-browser"
+            | "google-chrome" | "google-chrome-stable" | "brave" | "brave-browser"
+            | "code" | "codium" | "obsidian" | "thunderbird"
+            | "kitty" | "alacritty" | "wezterm" | "foot"
+    )
+}
+
+fn ensure_graphical_session(binary: &str) -> Result<()> {
+    if requires_graphical_display(binary)
+        && env::var_os("DISPLAY").is_none()
+        && env::var_os("WAYLAND_DISPLAY").is_none()
+    {
+        bail!(
+            "{binary} is a graphical application, but this terminal has no active desktop display. You are logged into a text-only TTY. Start your desktop session first, then run slate {binary} from a terminal inside that desktop. Slate cannot display Firefox until X11 or Wayland is running."
+        );
+    }
+    Ok(())
+}
+
 fn execute_binary(binary: &str, args: &[OsString]) -> Result<()> {
+    ensure_graphical_session(binary)?;
     let status = Command::new(binary)
         .args(args)
         .status()
@@ -745,6 +782,21 @@ fn dispatch_external(args: &[OsString]) -> Result<()> {
     let name = name.to_str().context("Binary names must be valid UTF-8")?;
 
     let mut arguments = args[1..].to_vec();
+    if name == "slate" {
+        let Some(nested) = arguments.first() else {
+            bail!("Use 'slate shell' or 'slate APP'; do not install a package named slate.");
+        };
+        let nested = nested.to_str().context("Command names must be valid UTF-8")?.to_string();
+        arguments.remove(0);
+        if nested == "shell" {
+            return run_interactive(TuiScreen::Home);
+        }
+        if nested == "tools" {
+            return tools_menu();
+        }
+        return launch_named_tool(&nested, &arguments);
+    }
+
     if name == "yazi" && arguments.first().is_some_and(|arg| arg == "--extras") {
         arguments.remove(0);
         let host = detect_host()?;
@@ -758,35 +810,6 @@ fn dispatch_external(args: &[OsString]) -> Result<()> {
     }
 
     launch_named_tool(name, &arguments)
-}
-
-fn tools_menu() -> Result<()> {
-    if !io::stdin().is_terminal() {
-        bail!("The tools picker needs an interactive TTY");
-    }
-
-    let catalog = load_tool_catalog()?;
-    let labels: Vec<String> = catalog
-        .tools
-        .iter()
-        .map(|tool| {
-            let state = if command_is_available(&tool.binary) {
-                "installed"
-            } else {
-                "install on launch"
-            };
-            format!("{:<12} {}  [{state}]", tool.name, tool.description)
-        })
-        .collect();
-
-    let selected = Select::new()
-        .with_prompt("Slate tools")
-        .items(&labels)
-        .default(0)
-        .interact()?;
-
-    let tool = &catalog.tools[selected];
-    launch_named_tool(&tool.binary, &[])
 }
 
 fn doctor() -> Result<()> {
@@ -1029,191 +1052,539 @@ fn home_dir() -> Result<PathBuf> {
         .context("HOME is not set to an absolute path")
 }
 
-fn run_slate_command(args: &[String]) -> Result<()> {
-    if args.is_empty() {
-        Cli::command().print_help()?;
-        println!();
-        return Ok(());
-    }
 
-    let executable = env::current_exe().context("Could not locate the running Slate executable")?;
-    let status = Command::new(executable)
-        .args(args)
-        .status()
-        .context("Could not run Slate")?;
-
-    if !status.success() {
-        println!("Slate command exited with status {status}");
-    }
-    Ok(())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TuiScreen {
+    Home,
+    Tools,
+    Input(InputMode),
 }
 
-fn repl() -> Result<()> {
-    let mut editor = DefaultEditor::new().context("Could not initialize terminal input")?;
-
-    println!("Slate Script {}", env!("CARGO_PKG_VERSION"));
-    println!("Type :help for Slate commands. Linux commands run through your login shell.");
-    println!("Use `slate NAME` here to run the regular Slate launcher.");
-    println!();
-
-    loop {
-        let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("?"));
-        let prompt = format!("slate:{}> ", display_path(&cwd));
-        let line = match editor.readline(&prompt) {
-            Ok(line) => line,
-            Err(ReadlineError::Interrupted) => {
-                println!("^C");
-                continue;
-            }
-            Err(ReadlineError::Eof) => break,
-            Err(error) => return Err(error).context("Terminal input failed"),
-        };
-
-        if line.trim().is_empty() {
-            continue;
-        }
-        let _ = editor.add_history_entry(line.as_str());
-
-        let words = shell_words::split(&line).context("Could not parse command")?;
-        if words.is_empty() {
-            continue;
-        }
-
-        if matches!(words[0].as_str(), ":exit" | "exit" | "logout") {
-            break;
-        }
-
-        let result = (|| -> Result<()> {
-            match words[0].as_str() {
-                ":help" => print_help(),
-                ":doctor" => doctor()?,
-                ":tools" => tools_menu()?,
-                ":install" => {
-                    let package = required_argument(&words, ":install <package>")?;
-                    install_named_package(package, false, false)?;
-                }
-                ":setup" => {
-                    let file = required_argument(&words, ":setup <file.slate>")?;
-                    setup_profile(Path::new(file), false)?;
-                }
-                ":run" => {
-                    let file = required_argument(&words, ":run <file.slate>")?;
-                    run_profile(Path::new(file))?;
-                }
-                ":startup" => match words.get(1).map(String::as_str) {
-                    Some("enable") => update_startup(true, "/dev/tty1")?,
-                    Some("disable") => update_startup(false, "/dev/tty1")?,
-                    _ => println!("Usage: :startup enable|disable"),
-                },
-                "slate" => run_slate_command(&words[1..])?,
-                "cd" => change_directory(&words)?,
-                name if should_dispatch_binary(&line, name) => {
-                    let args: Vec<OsString> = words[1..].iter().map(OsString::from).collect();
-                    launch_named_tool(name, &args)?;
-                }
-                _ => run_system_command(&line)?,
-            }
-            Ok(())
-        })();
-
-        if let Err(error) = result {
-            eprintln!("slate: {error:#}");
-        }
-    }
-    Ok(())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InputMode {
+    Launch,
+    Install,
 }
 
-fn required_argument<'a>(words: &'a [String], usage: &str) -> Result<&'a str> {
-    if words.len() != 2 {
-        bail!("Usage: {usage}");
-    }
-    Ok(&words[1])
+#[derive(Debug)]
+enum TuiAction {
+    Exit,
+    Launch(String),
+    Install(String),
+    Doctor,
 }
 
-fn change_directory(words: &[String]) -> Result<()> {
-    if words.len() > 2 {
-        bail!("Usage: cd [directory]");
+struct TuiApp {
+    screen: TuiScreen,
+    home_selection: usize,
+    tool_selection: usize,
+    input: String,
+    tools: Vec<ToolTemplate>,
+    host: HostInfo,
+}
+
+struct TerminalCleanup;
+
+impl Drop for TerminalCleanup {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, Show);
+    }
+}
+
+fn tools_menu() -> Result<()> {
+    run_interactive(TuiScreen::Tools)
+}
+
+fn run_interactive(start_screen: TuiScreen) -> Result<()> {
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        bail!("Slate's interactive menu needs a real terminal. Use slate --help for commands.");
     }
 
-    let home = home_dir()?;
-    let target = match words.get(1).map(String::as_str) {
-        None | Some("~") => home,
-        Some(value) if value.starts_with("~/") => home.join(&value[2..]),
-        Some(value) => PathBuf::from(value),
+    let host = detect_host()?;
+    let tools = load_tool_catalog()?.tools;
+    let mut app = TuiApp {
+        screen: start_screen,
+        home_selection: 0,
+        tool_selection: 0,
+        input: String::new(),
+        tools,
+        host,
     };
 
-    env::set_current_dir(&target)
-        .with_context(|| format!("Could not change directory to {}", target.display()))
+    let action = {
+        enable_raw_mode().context("Could not enable terminal input mode")?;
+        let mut stdout = io::stdout();
+        if let Err(error) = execute!(stdout, EnterAlternateScreen, Hide) {
+            let _ = disable_raw_mode();
+            return Err(error).context("Could not enter the Slate interface");
+        }
+
+        let _cleanup = TerminalCleanup;
+        let backend = CrosstermBackend::new(stdout);
+        let mut terminal = Terminal::new(backend)?;
+        terminal.clear()?;
+
+        loop {
+            terminal.draw(|frame| render_tui(frame, &app))?;
+
+            if event::poll(Duration::from_millis(250))? {
+                if let Event::Key(key) = event::read()? {
+                    if let Some(action) = handle_tui_key(key, &mut app) {
+                        break action;
+                    }
+                }
+            }
+        }
+    };
+
+    match action {
+        TuiAction::Exit => Ok(()),
+        TuiAction::Launch(input) => launch_from_input(&input),
+        TuiAction::Install(package) => install_named_package(&package, false, false),
+        TuiAction::Doctor => doctor(),
+    }
 }
 
-
-fn should_dispatch_binary(line: &str, command: &str) -> bool {
-    if command.starts_with(':') || command == "slate" {
-        return false;
+fn handle_tui_key(key: KeyEvent, app: &mut TuiApp) -> Option<TuiAction> {
+    if key.kind == KeyEventKind::Release {
+        return None;
     }
 
-    const SHELL_BUILTINS: &[&str] = &[
-        "alias", "bg", "bind", "builtin", "command", "compgen", "complete", "declare",
-        "dirs", "disown", "eval", "exec", "export", "fc", "fg", "getopts", "hash",
-        "help", "history", "jobs", "local", "popd", "pushd", "read", "readonly",
-        "return", "set", "shift", "source", "suspend", "test", "times", "trap",
-        "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait",
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        return Some(TuiAction::Exit);
+    }
+
+    match app.screen {
+        TuiScreen::Home => match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                app.home_selection = if app.home_selection == 0 { 4 } else { app.home_selection - 1 };
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                app.home_selection = (app.home_selection + 1) % 5;
+            }
+            KeyCode::Char('1') => app.home_selection = 0,
+            KeyCode::Char('2') => app.home_selection = 1,
+            KeyCode::Char('3') => app.home_selection = 2,
+            KeyCode::Char('4') => app.home_selection = 3,
+            KeyCode::Enter => return activate_home_item(app),
+            KeyCode::Char('q') | KeyCode::Esc => return Some(TuiAction::Exit),
+            _ => {}
+        },
+        TuiScreen::Tools => match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                app.tool_selection = if app.tool_selection == 0 {
+                    app.tools.len().saturating_sub(1)
+                } else {
+                    app.tool_selection - 1
+                };
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if !app.tools.is_empty() {
+                    app.tool_selection = (app.tool_selection + 1) % app.tools.len();
+                }
+            }
+            KeyCode::Enter => {
+                if let Some(tool) = app.tools.get(app.tool_selection) {
+                    return Some(TuiAction::Launch(tool.binary.clone()));
+                }
+            }
+            KeyCode::Esc | KeyCode::Char('q') => app.screen = TuiScreen::Home,
+            _ => {}
+        },
+        TuiScreen::Input(mode) => match key.code {
+            KeyCode::Esc => {
+                app.screen = TuiScreen::Home;
+                app.input.clear();
+            }
+            KeyCode::Enter if !app.input.trim().is_empty() => {
+                let value = app.input.trim().to_string();
+                return Some(match mode {
+                    InputMode::Launch => TuiAction::Launch(value),
+                    InputMode::Install => TuiAction::Install(value),
+                });
+            }
+            KeyCode::Backspace => {
+                app.input.pop();
+            }
+            KeyCode::Char(character)
+                if !key.modifiers.contains(KeyModifiers::CONTROL)
+                    && !key.modifiers.contains(KeyModifiers::ALT) =>
+            {
+                app.input.push(character);
+            }
+            _ => {}
+        },
+    }
+
+    None
+}
+
+fn activate_home_item(app: &mut TuiApp) -> Option<TuiAction> {
+    match app.home_selection {
+        0 => {
+            app.input.clear();
+            app.screen = TuiScreen::Input(InputMode::Launch);
+            None
+        }
+        1 => {
+            app.screen = TuiScreen::Tools;
+            app.tool_selection = 0;
+            None
+        }
+        2 => {
+            app.input.clear();
+            app.screen = TuiScreen::Input(InputMode::Install);
+            None
+        }
+        3 => Some(TuiAction::Doctor),
+        _ => Some(TuiAction::Exit),
+    }
+}
+
+fn render_tui(frame: &mut Frame<'_>, app: &TuiApp) {
+    let area = frame.area();
+    frame.render_widget(
+        Block::default().style(Style::default().bg(Color::Rgb(20, 25, 32))),
+        area,
+    );
+
+    let root = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(4),
+            Constraint::Min(8),
+            Constraint::Length(2),
+        ])
+        .split(area);
+
+    let header = Paragraph::new(vec![
+        Line::from(vec![
+            Span::styled(
+                " SLATE ",
+                Style::default()
+                    .fg(Color::Rgb(20, 25, 32))
+                    .bg(Color::Rgb(145, 205, 220))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                "  LINUX TOOLKIT",
+                Style::default()
+                    .fg(Color::Rgb(229, 235, 240))
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(Span::styled(
+            "  Launch, install, and manage your tools without the busywork.",
+            Style::default().fg(Color::Rgb(155, 169, 182)),
+        )),
+    ])
+    .block(
+        Block::default()
+            .borders(Borders::BOTTOM)
+            .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+    );
+    frame.render_widget(header, root[0]);
+
+    match app.screen {
+        TuiScreen::Home => render_home(frame, root[1], app),
+        TuiScreen::Tools => render_tools(frame, root[1], app),
+        TuiScreen::Input(mode) => render_input(frame, root[1], app, mode),
+    }
+
+    let footer = Paragraph::new(Line::from(vec![
+        Span::styled(" ↑/↓ ", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD)),
+        Span::raw("Navigate   "),
+        Span::styled("Enter", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD)),
+        Span::raw(" Select   "),
+        Span::styled("Esc", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD)),
+        Span::raw(" Back   "),
+        Span::styled("q", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD)),
+        Span::raw(" Exit"),
+    ]))
+    .alignment(Alignment::Center)
+    .style(Style::default().fg(Color::Rgb(155, 169, 182)));
+    frame.render_widget(footer, root[2]);
+}
+
+fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(56), Constraint::Percentage(44)])
+        .split(area);
+
+    let menu = [
+        ("Launch a command", "Run an application or terminal tool"),
+        ("Browse tool templates", "Choose from Slate's built-in tools"),
+        ("Install a package", "Use your detected system package manager"),
+        ("System diagnostics", "Check your system and available tools"),
+        ("Exit Slate", "Return to your terminal"),
     ];
 
-    if SHELL_BUILTINS.contains(&command) {
-        return false;
-    }
+    let items: Vec<ListItem<'_>> = menu
+        .iter()
+        .enumerate()
+        .map(|(index, (title, description))| {
+            ListItem::new(vec![
+                Line::from(vec![
+                    Span::styled(
+                        format!(" {} ", index + 1),
+                        Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(*title, Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD)),
+                ]),
+                Line::from(Span::styled(
+                    format!("   {description}"),
+                    Style::default().fg(Color::Rgb(145, 158, 171)),
+                )),
+            ])
+        })
+        .collect();
 
-    // Keep shell expansion and composition in the user's login shell.
-    !line
-        .chars()
-        .any(|ch| "|&;<>$()\\\"*?[]".contains(ch) || ch == '\u{60}')
+    let list = List::new(items)
+        .block(
+            Block::default()
+                .title("  GET STARTED  ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+        )
+        .highlight_symbol("▸ ")
+        .highlight_style(
+            Style::default()
+                .bg(Color::Rgb(42, 56, 68))
+                .fg(Color::Rgb(255, 224, 140))
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let mut state = ListState::default();
+    state.select(Some(app.home_selection));
+    frame.render_stateful_widget(list, columns[0], &mut state);
+
+    let right = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(8), Constraint::Min(5)])
+        .split(columns[1]);
+
+    let manager = app
+        .host
+        .package_manager
+        .map(|package_manager| package_manager.id)
+        .unwrap_or("not detected");
+    let system = Paragraph::new(vec![
+        Line::from(Span::styled(
+            app.host.distro_name.as_str(),
+            Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(format!("Architecture   {}", app.host.architecture)),
+        Line::from(format!("Package manager {manager}")),
+        Line::from(Span::styled(
+            "Applications run as your regular user.",
+            Style::default().fg(Color::Rgb(145, 158, 171)),
+        )),
+    ])
+    .block(
+        Block::default()
+            .title("  THIS MACHINE  ")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+    )
+    .wrap(Wrap { trim: true });
+    frame.render_widget(system, right[0]);
+
+    let mut tool_lines = vec![Line::from(Span::styled(
+        "Included tool templates",
+        Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
+    ))];
+    for tool in &app.tools {
+        let state = if command_is_available(&tool.binary) {
+            Span::styled("ready", Style::default().fg(Color::Rgb(147, 205, 150)))
+        } else {
+            Span::styled("install on launch", Style::default().fg(Color::Rgb(220, 190, 125)))
+        };
+        tool_lines.push(Line::from(vec![
+            Span::styled(format!("  {:<10}", tool.name), Style::default().fg(Color::Rgb(190, 205, 217))),
+            state,
+        ]));
+    }
+    let templates = Paragraph::new(tool_lines)
+        .block(
+            Block::default()
+                .title("  TOOLBOX  ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(templates, right[1]);
 }
 
-fn run_system_command(line: &str) -> Result<()> {
-    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
-    let status = Command::new(&shell)
-        .args(["-l", "-c", line])
-        .status()
-        .with_context(|| format!("Could not start login shell {shell}"))?;
+fn render_tools(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+        .split(area);
 
-    if !status.success() {
-        println!("Process exited with {status}");
-    }
-    Ok(())
-}
-
-fn display_path(path: &Path) -> String {
-    if let Ok(home) = home_dir() {
-        if let Ok(relative) = path.strip_prefix(&home) {
-            return if relative.as_os_str().is_empty() {
-                "~".to_string()
+    let items: Vec<ListItem<'_>> = app
+        .tools
+        .iter()
+        .map(|tool| {
+            let state = if command_is_available(&tool.binary) {
+                "INSTALLED"
             } else {
-                format!("~/{}", relative.display())
+                "INSTALL WHEN SELECTED"
             };
-        }
+            ListItem::new(vec![
+                Line::from(Span::styled(
+                    tool.name.clone(),
+                    Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
+                )),
+                Line::from(Span::styled(
+                    format!("  {}  [{state}]", tool.description),
+                    Style::default().fg(Color::Rgb(145, 158, 171)),
+                )),
+            ])
+        })
+        .collect();
+
+    let list = List::new(items)
+        .block(
+            Block::default()
+                .title("  AVAILABLE TOOLS  ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+        )
+        .highlight_symbol("▸ ")
+        .highlight_style(
+            Style::default()
+                .bg(Color::Rgb(42, 56, 68))
+                .fg(Color::Rgb(255, 224, 140))
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let mut state = ListState::default();
+    if !app.tools.is_empty() {
+        state.select(Some(app.tool_selection.min(app.tools.len() - 1)));
     }
-    path.display().to_string()
+    frame.render_stateful_widget(list, columns[0], &mut state);
+
+    let selected = app.tools.get(app.tool_selection);
+    let details = if let Some(tool) = selected {
+        vec![
+            Line::from(Span::styled(
+                tool.name.as_str(),
+                Style::default().fg(Color::Rgb(229, 235, 240)).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(""),
+            Line::from(tool.description.as_str()),
+            Line::from(""),
+            Line::from(Span::styled(
+                format!("Binary: {}", tool.binary),
+                Style::default().fg(Color::Rgb(155, 169, 182)),
+            )),
+            Line::from(Span::styled(
+                format!("Packages: {}", tool.packages.join(", ")),
+                Style::default().fg(Color::Rgb(155, 169, 182)),
+            )),
+            Line::from(""),
+            Line::from("Press Enter to launch."),
+        ]
+    } else {
+        vec![Line::from("No tool templates found.")]
+    };
+
+    let panel = Paragraph::new(details)
+        .block(
+            Block::default()
+                .title("  TOOL DETAILS  ")
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Rgb(65, 78, 91))),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(panel, columns[1]);
 }
 
-fn print_help() {
-    println!(
-        "\
-Slate commands:
-  :help                 Show this help
-  :doctor               Detect the host and check tools
-  :tools                Open the TTY tool picker
-  :install PACKAGE      Install a package with the detected package manager
-  :setup FILE           Install packages and configure the X session
-  :run FILE             Start the configured X session
-  :startup enable       Start Slate on tty1 after login
-  :startup disable      Remove Slate login startup
-  :exit                 Leave Slate
+fn render_input(frame: &mut Frame<'_>, area: Rect, app: &TuiApp, mode: InputMode) {
+    let popup = centered_rect(74, 44, area);
+    let title = match mode {
+        InputMode::Launch => "  LAUNCH A COMMAND  ",
+        InputMode::Install => "  INSTALL A PACKAGE  ",
+    };
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Rgb(145, 205, 220)));
+    let inner = block.inner(popup);
+    frame.render_widget(block, popup);
 
-You can type a registered tool name, such as yazi, directly.
-Other Linux commands are passed to your login shell. Use cd to change directory.
-"
-    );
+    let description = match mode {
+        InputMode::Launch => "Enter an application name, optionally followed by arguments.",
+        InputMode::Install => "Enter the package name you want to install.",
+    };
+    let example = match mode {
+        InputMode::Launch => "Example: firefox  |  yazi ~/Downloads  |  nvim README.md",
+        InputMode::Install => "Example: ripgrep  |  ffmpeg  |  yazi",
+    };
+    let shown_input = if app.input.is_empty() {
+        "Type here..."
+    } else {
+        app.input.as_str()
+    };
+    let input_color = if app.input.is_empty() {
+        Color::Rgb(116, 130, 143)
+    } else {
+        Color::Rgb(255, 224, 140)
+    };
+    let lines = vec![
+        Line::from(Span::styled(description, Style::default().fg(Color::Rgb(190, 205, 217)))),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(" > ", Style::default().fg(Color::Rgb(145, 205, 220)).add_modifier(Modifier::BOLD)),
+            Span::styled(shown_input, Style::default().fg(input_color).add_modifier(Modifier::BOLD)),
+            Span::styled("▌", Style::default().fg(Color::Rgb(145, 205, 220))),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled(example, Style::default().fg(Color::Rgb(116, 130, 143)))),
+        Line::from("Press Enter to continue, Esc to go back."),
+    ];
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), inner);
+}
+
+fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
+    let vertical = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(percent_y),
+            Constraint::Percentage((100 - percent_y) / 2),
+        ])
+        .split(area);
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(percent_x),
+            Constraint::Percentage((100 - percent_x) / 2),
+        ])
+        .split(vertical[1])[1]
+}
+
+fn parse_launch_input(input: &str) -> Result<(String, Vec<OsString>)> {
+    let mut words = shell_words::split(input).context("Could not parse the launch command")?;
+    if words.first().is_some_and(|word| word == "slate") {
+        words.remove(0);
+    }
+    let Some(binary) = words.first().cloned() else {
+        bail!("Enter an application name, such as firefox or yazi");
+    };
+    let arguments = words[1..].iter().map(OsString::from).collect();
+    Ok((binary, arguments))
+}
+
+fn launch_from_input(input: &str) -> Result<()> {
+    let (binary, arguments) = parse_launch_input(input)?;
+    if binary == "shell" {
+        return run_interactive(TuiScreen::Home);
+    }
+    launch_named_tool(&binary, &arguments)
 }
 
 #[cfg(test)]
@@ -1237,13 +1608,26 @@ mod tests {
     }
 
     #[test]
-    fn simple_binary_commands_use_the_tool_dispatcher() {
-        assert!(should_dispatch_binary("yazi", "yazi"));
-        assert!(should_dispatch_binary("nvim README.md", "nvim"));
-        assert!(!should_dispatch_binary("slate firefox", "slate"));
-        assert!(!should_dispatch_binary("export EDITOR=nvim", "export"));
-        assert!(!should_dispatch_binary("ls *.toml", "ls"));
-        assert!(!should_dispatch_binary("ls | head", "ls"));
+    fn recognizes_common_graphical_applications() {
+        assert!(requires_graphical_display("firefox"));
+        assert!(requires_graphical_display("/usr/bin/chromium"));
+        assert!(requires_graphical_display("code"));
+        assert!(!requires_graphical_display("btop"));
+        assert!(!requires_graphical_display("yazi"));
+    }
+
+    #[test]
+    fn launch_input_accepts_a_command_with_arguments() {
+        let (binary, arguments) = parse_launch_input("nvim README.md").unwrap();
+        assert_eq!(binary, "nvim");
+        assert_eq!(arguments, vec![OsString::from("README.md")]);
+    }
+
+    #[test]
+    fn launch_input_recovers_from_a_repeated_slate_prefix() {
+        let (binary, arguments) = parse_launch_input("slate firefox").unwrap();
+        assert_eq!(binary, "firefox");
+        assert!(arguments.is_empty());
     }
 
     #[test]
@@ -1277,6 +1661,6 @@ mod tests {
             executable: "pacman",
         };
         let args = package_manager_args(manager, &["yazi".to_string(), "file".to_string()]);
-        assert_eq!(args, vec!["-S", "--needed", "yazi", "file"]);
+        assert_eq!(args, vec!["-S", "--needed", "--noconfirm", "yazi", "file"]);
     }
 }
