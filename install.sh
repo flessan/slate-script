@@ -3,6 +3,25 @@ set -eu
 
 SYSTEM_INSTALL_DIR="/usr/local/bin"
 USER_INSTALL_DIR="$HOME/.local/bin"
+MODE="install"
+UPDATE_TARGET=""
+if [ "$#" -gt 0 ]; then
+    if [ "$1" = "--update" ] && [ "$#" -eq 2 ]; then
+        MODE="update"
+        UPDATE_TARGET="$2"
+        case "$UPDATE_TARGET" in
+            /*) ;;
+            *)
+                echo "Update target must be an absolute path." >&2
+                exit 1
+                ;;
+        esac
+    else
+        echo "Usage: install.sh [--update /absolute/path/to/slate]" >&2
+        exit 1
+    fi
+fi
+
 ASSET="slate-x86_64-unknown-linux-gnu.tar.gz"
 RELEASE_URL="https://github.com/flessan/slate-script/releases/latest/download"
 
@@ -45,6 +64,21 @@ download_asset "$RELEASE_URL/$ASSET.sha256" "$temporary/$ASSET.sha256"
 )
 
 tar -xzf "$temporary/$ASSET" -C "$temporary"
+
+if [ "$MODE" = "update" ]; then
+    target_directory="$(dirname "$UPDATE_TARGET")"
+    echo "Updating Slate at $UPDATE_TARGET."
+    if [ -w "$target_directory" ]; then
+        install -m 0755 "$temporary/slate" "$UPDATE_TARGET"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo install -D -m 0755 "$temporary/slate" "$UPDATE_TARGET"
+    else
+        echo "Cannot write to $target_directory and sudo is unavailable." >&2
+        exit 1
+    fi
+    echo "Update installed successfully."
+    exit 0
+fi
 
 ensure_path() {
     directory="$1"
