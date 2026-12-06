@@ -14,7 +14,7 @@ Start Yazi:
 slate yazi
 ```
 
-If `yazi` is present in `PATH`, Slate runs it immediately. If not, Slate detects your Linux distribution, architecture, and package manager, displays the package plan, and asks before installing.
+If `yazi` is present in `PATH`, Slate runs it immediately. If not, Slate detects your Linux distribution, architecture, and package manager, displays the package plan, and asks before installing. Type the command at your regular terminal prompt; do not start Slate first.
 
 Use the built-in TTY tool picker:
 
@@ -41,6 +41,16 @@ slate install ripgrep
 ```
 
 A GUI program still requires a running display server. Installing Firefox does not automatically configure Xorg or Wayland.
+
+## Interactive prompt
+
+`slate` and `slate --help` show the command list. To open the optional prompt, use:
+
+```sh
+slate shell
+```
+
+The prompt is labelled `slate:~>` so it is not confused with your regular shell. Type `firefox` to launch a tool, or use `slate firefox` to call the normal Slate command from inside the prompt.
 
 ## Yazi
 
@@ -125,6 +135,7 @@ command = ["firefox"]
 | --- | --- |
 | `slate NAME [ARGS...]` | Launch a binary or offer to install it |
 | `slate tools` | Open the TTY tool picker |
+| `slate shell` | Open the optional interactive command prompt |
 | `slate install PACKAGE` | Install a package without launching it |
 | `slate install yazi --extras` | Install Yazi optional integrations |
 | `slate doctor` | Show detected host and common TTY tools |
@@ -142,7 +153,7 @@ The shell installer is hosted on this project domain, not on `raw.githubusercont
 curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ```
 
-It writes to `~/.local/bin` and does not compile Rust on your machine. It downloads a checksum-verified archive from GitHub Releases. Publish the first binary release from **Actions → Release → Run workflow** with the default `v0.1.0` tag before using the installer.
+It writes to `~/.local/bin`, downloads a checksum-verified archive from GitHub Releases, and does not compile Rust on your machine. It also adds `~/.local/bin` to the shell startup file for Fish, Bash, or Zsh. The installer prints a `source` command to update the current terminal immediately; opening a new terminal also works. Then run `slate --help`.
 
 ## Current limits
 
