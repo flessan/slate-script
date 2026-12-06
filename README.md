@@ -59,7 +59,7 @@ slate nvim README.md
 
 If an unknown binary is missing, Slate tries the same package name with the detected package manager after showing the plan and asking for confirmation. Package names are validated and passed as argument arrays; they are never evaluated as shell code.
 
-Graphical programs such as Firefox still need a working Xorg or Wayland display. Slate does not create a display server just because a GUI binary is installed.
+When a graphical app such as Firefox is launched from a text-only TTY, Slate can prepare a minimal Xorg + Openbox session automatically. It checks the required packages, asks once before installing or changing `~/.xinitrc`, keeps a timestamped backup of an existing file, then starts Xorg and launches the app. The first automatic package mappings are Firefox and Chromium; other supported GUI binaries can use the same flow when already installed.
 
 Install a package without launching it:
 
@@ -97,7 +97,7 @@ Slate checks `/etc/os-release`, the machine architecture, and the available pack
 - apk
 - eopkg
 
-For generic package installation, Slate uses the detected manager. It never requests elevation when launching an application. On CachyOS, Slate asks once, then runs pacman with `--noconfirm` so the package manager does not repeat the same approval prompt. `sudo` is used only for the package operation.
+For generic package installation, Slate uses the detected manager. Applications always run as your regular user. The first GUI launch from a text-only TTY may request `sudo` once to install Xorg, Openbox, and the application; Slate then launches the app without root privileges. On CachyOS, Slate asks once, then runs pacman with `--noconfirm` so the package manager does not repeat the same approval prompt.
 
 Package-manager availability does not guarantee that every package exists in every distribution's configured repositories. The Yazi template has an explicit manager allowlist to avoid guessing about external repositories.
 

@@ -40,7 +40,7 @@ Arguments are passed directly to the executable. If a binary is not found, Slate
 slate install ripgrep
 ```
 
-A GUI program still requires a running display server. Installing Firefox does not automatically configure Xorg or Wayland.
+When you run a GUI app such as `slate firefox` from a text-only TTY, Slate can automatically prepare a minimal Xorg + Openbox session. It checks for `xorg-server`, `xorg-xinit`, `openbox`, `mesa`, and the application package, asks once before making changes, backs up an existing `~/.xinitrc`, writes a launch session, then starts Xorg and the app. The first automatic package mappings include Firefox and Chromium. The application itself always runs as your normal user.
 
 ## Interactive prompt
 
@@ -98,7 +98,7 @@ Slate shows the detected system, architecture, manager, package list, and instal
 
 ## Sudo behavior
 
-Launching an installed tool does not use sudo. Installing a system package does. Slate asks for confirmation first and then calls sudo for the package manager only. If Slate is already running as root, it invokes the package manager directly.
+Applications always run as your normal user. A GUI launch from a text-only TTY may install Xorg, Openbox, and the application after one confirmation. Slate calls sudo only for the package operation and never runs the application as root. If Slate is already running as root, it invokes the package manager directly.
 
 Slate never stores the sudo password and never runs the whole launcher as root.
 
