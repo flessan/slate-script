@@ -52,6 +52,8 @@ slate shell
 
 The dashboard opens with a clear menu for launching commands, browsing built-in tools, installing packages, and checking system details. Use the arrow keys and Enter to navigate. `slate` and `slate shell` open the dashboard; `slate --help` shows the command reference. If `slate` is accidentally repeated (`slate slate shell`), Slate handles the extra prefix instead of searching for a package named `slate`.
 
+GUI applications such as Firefox need an active X11 or Wayland desktop. If Slate is launched from a text-only TTY (`tty1`) without `DISPLAY` or `WAYLAND_DISPLAY`, it will explain that the desktop must be started first instead of returning Firefox's cryptic display error. Terminal tools such as Yazi and btop can still run directly in the TTY.
+
 ## Yazi
 
 The Yazi template keeps the default installation lean. Yazi requires `file` for file-type detection; the default template installs only `yazi` and `file`:
