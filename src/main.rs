@@ -378,15 +378,30 @@ fn write_xinitrc(contents: &str, assume_yes: bool) -> Result<()> {
     Ok(())
 }
 
-fn run_profile(path: &Path) -> Result<()> {
-    let profile = read_profile(path)?;
+fn start_x_session(session_name: &str) -> Result<()> {
     if !io::stdin().is_terminal() {
-        bail!("A real TTY is required to start Xorg");
+        bail!("A local TTY is required to start Xorg. Run Slate from tty1, not over SSH or a pipe.");
     }
-    if env::var_os("DISPLAY").is_some() {
-        bail!("An X display is already active; run Slate from a text console instead");
+    if env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some() {
+        bail!("A graphical display is already active; launch the application directly from that desktop.");
+    }
+    if !command_exists("startx") {
+        bail!("startx is still unavailable after installing xorg-xinit.");
     }
 
+    println!("Starting {session_name} on this TTY.");
+    println!("Close the application to return to the text console.");
+    let status = Command::new("startx")
+        .status()
+        .context("Could not start startx")?;
+    if !status.success() {
+        bail!("startx exited with status {status}");
+    }
+    Ok(())
+}
+
+fn run_profile(path: &Path) -> Result<()> {
+    let profile = read_profile(path)?;
     let expected = render_xinitrc(&profile);
     let xinitrc = home_dir()?.join(".xinitrc");
     let current = fs::read_to_string(&xinitrc)
@@ -400,22 +415,7 @@ fn run_profile(path: &Path) -> Result<()> {
         );
     }
 
-    if !command_exists("startx") {
-        bail!("startx was not found; run slate setup {}", path.display());
-    }
-
-    println!(
-        "Starting {}. Return to the console after closing the session.",
-        profile.name
-    );
-    let status = Command::new("startx")
-        .status()
-        .context("Could not start startx")?;
-
-    if !status.success() {
-        bail!("startx exited with status {status}");
-    }
-    Ok(())
+    start_x_session(&profile.name)
 }
 
 fn confirm(question: &str, assume_yes: bool) -> Result<bool> {
