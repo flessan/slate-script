@@ -892,10 +892,10 @@ fn launch_graphical_from_tty(binary: &str, args: &[OsString]) -> Result<()> {
         println!("Session config: existing Slate configuration is ready");
     }
 
-    if !missing.is_empty() || needs_xinitrc_update {
-        if !confirm("Prepare the graphical session and launch the application?", false)? {
-            bail!("Graphical session setup cancelled");
-        }
+    if (!missing.is_empty() || needs_xinitrc_update)
+        && !confirm("Prepare the graphical session and launch the application?", false)?
+    {
+        bail!("Graphical session setup cancelled");
     }
 
     if !missing.is_empty() {
