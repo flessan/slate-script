@@ -1023,14 +1023,10 @@ fn launch_multiple_with_display(commands: &[LaunchCommand]) -> Result<()> {
             Command::new(&command.binary)
         } else {
             let mut process = Command::new("xterm");
-            process.args(["-e", &command.binary]);
+            process.arg("-e").arg(&command.binary);
             process
         };
-        if requires_graphical_display(&command.binary) {
-            process.args(&command.arguments);
-        } else {
-            process.args(&command.arguments);
-        }
+        process.args(&command.arguments);
         children.push(
             process
                 .spawn()
@@ -1935,12 +1931,102 @@ mod tests {
 
     #[test]
     fn minimal_gui_session_includes_xorg_and_openbox() {
-        let packages = graphical_session_packages("firefox", false).unwrap();
+        let host = HostInfo {
+            distro_id: "cachyos".to_string(),
+            distro_name: "CachyOS".to_string(),
+            architecture: "x86_64".to_string(),
+            package_manager: Some(PackageManager {
+                id: "pacman",
+                executable: "pacman",
+            }),
+        };
+        let command = LaunchCommand {
+            binary: "firefox".to_string(),
+            arguments: Vec::new(),
+        };
+        let (packages, needs_terminal) =
+            graphical_session_packages(&[command], &host).unwrap();
+        assert!(!needs_terminal);
         assert!(packages.contains(&"xorg-server".to_string()));
         assert!(packages.contains(&"xorg-xinit".to_string()));
         assert!(packages.contains(&"openbox".to_string()));
         assert!(packages.contains(&"mesa".to_string()));
         assert!(packages.contains(&"firefox".to_string()));
+        assert!(!packages.contains(&"xterm".to_string()));
+    }
+
+    #[test]
+    fn mixed_gui_and_tty_session_includes_xterm_and_tool_packages() {
+        let host = HostInfo {
+            distro_id: "cachyos".to_string(),
+            distro_name: "CachyOS".to_string(),
+            architecture: "x86_64".to_string(),
+            package_manager: Some(PackageManager {
+                id: "pacman",
+                executable: "pacman",
+            }),
+        };
+        let commands = vec![
+            LaunchCommand {
+                binary: "firefox".to_string(),
+                arguments: Vec::new(),
+            },
+            LaunchCommand {
+                binary: "yazi".to_string(),
+                arguments: Vec::new(),
+            },
+        ];
+        let (packages, needs_terminal) =
+            graphical_session_packages(&commands, &host).unwrap();
+        assert!(needs_terminal);
+        assert!(packages.contains(&"xterm".to_string()));
+        assert!(packages.contains(&"yazi".to_string()));
+        assert!(packages.contains(&"file".to_string()));
+    }
+
+    #[test]
+    fn multi_app_session_waits_for_every_application() {
+        let commands = vec![
+            LaunchCommand {
+                binary: "firefox".to_string(),
+                arguments: Vec::new(),
+            },
+            LaunchCommand {
+                binary: "yazi".to_string(),
+                arguments: vec!["~/Downloads".to_string()],
+            },
+        ];
+        let rendered = render_multi_app_xinitrc(&commands).unwrap();
+        assert!(rendered.contains("'firefox' &"));
+        assert!(rendered.contains("'xterm' '-e' 'yazi' '~/Downloads' &"));
+        assert!(rendered.contains("for app_pid in $app_pids"));
+        assert!(rendered.contains("wait \\"$app_pid\\""));
+        assert!(rendered.contains("kill \\"$wm_pid\\""));
+    }
+
+    #[test]
+    fn launch_parser_splits_known_tools_into_separate_windows() {
+        let words = vec![
+            "firefox".to_string(),
+            "yazi".to_string(),
+            "~/Downloads".to_string(),
+        ];
+        let commands = parse_launch_commands(&words).unwrap();
+        assert_eq!(commands.len(), 2);
+        assert_eq!(commands[0].binary, "firefox");
+        assert_eq!(commands[1].binary, "yazi");
+        assert_eq!(commands[1].arguments, vec!["~/Downloads"]);
+    }
+
+    #[test]
+    fn launch_parser_keeps_urls_as_application_arguments() {
+        let words = vec![
+            "firefox".to_string(),
+            "https://example.com".to_string(),
+        ];
+        let commands = parse_launch_commands(&words).unwrap();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].arguments, vec!["https://example.com"]);
     }
 
     #[test]
