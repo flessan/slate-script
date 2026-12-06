@@ -736,19 +736,20 @@ fn graphical_app_package(binary: &str) -> Option<&'static str> {
     }
 }
 
-fn graphical_session_packages(binary: &str) -> Result<Vec<String>> {
+fn graphical_session_packages(binary: &str, app_available: bool) -> Result<Vec<String>> {
     let mut packages = vec![
         "xorg-server".to_string(),
         "xorg-xinit".to_string(),
         "openbox".to_string(),
     ];
 
-    if let Some(package) = graphical_app_package(binary) {
+    if !app_available {
+        let package = graphical_app_package(binary).with_context(|| {
+            format!(
+                "{binary} is a graphical application but Slate has no safe automatic package mapping for it yet. Install it manually first, or use a supported app such as Firefox or Chromium."
+            )
+        })?;
         packages.push(package.to_string());
-    } else if !command_is_available(binary) {
-        bail!(
-            "{binary} is a graphical application but Slate has no safe automatic package mapping for it yet. Install it manually first, or use a supported app such as Firefox or Chromium."
-        );
     }
 
     Ok(packages)
@@ -817,7 +818,7 @@ fn launch_graphical_from_tty(binary: &str, args: &[OsString]) -> Result<()> {
     }
 
     let host = detect_host()?;
-    let packages = graphical_session_packages(binary)?;
+    let packages = graphical_session_packages(binary, command_is_available(binary))?;
     let missing: Vec<String> = packages
         .iter()
         .filter(|package| !package_installed(package))
@@ -1763,7 +1764,7 @@ mod tests {
 
     #[test]
     fn minimal_gui_session_includes_xorg_and_openbox() {
-        let packages = graphical_session_packages("firefox").unwrap();
+        let packages = graphical_session_packages("firefox", false).unwrap();
         assert!(packages.contains(&"xorg-server".to_string()));
         assert!(packages.contains(&"xorg-xinit".to_string()));
         assert!(packages.contains(&"openbox".to_string()));
