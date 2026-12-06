@@ -59,7 +59,7 @@ slate nvim README.md
 
 If an unknown binary is missing, Slate tries the same package name with the detected package manager after showing the plan and asking for confirmation. Package names are validated and passed as argument arrays; they are never evaluated as shell code.
 
-When a graphical app such as Firefox is launched from a text-only TTY, Slate can prepare a minimal Xorg + Openbox session automatically. It checks the required packages, asks once before installing or changing `~/.xinitrc`, keeps a timestamped backup of an existing file, then starts Xorg and launches the app. The first automatic package mappings are Firefox and Chromium; other supported GUI binaries can use the same flow when already installed.
+When a graphical app such as Firefox is launched from a text-only TTY, Slate prepares a minimal Xorg + Openbox session. You can launch several applications in one command, for example `slate firefox yazi`. GUI apps open as normal windows; TTY tools open in their own `xterm` windows. Slate checks all required packages, asks once before installing or changing `~/.xinitrc`, and keeps a timestamped backup of an existing file. The session stays alive until every launched application closes, then returns to the original TTY. The first automatic GUI package mappings are Firefox and Chromium; TTY tools use their `tools.toml` package definitions.
 
 Install a package without launching it:
 
@@ -134,7 +134,7 @@ command = ["firefox"]
 
 | Command | Purpose |
 | --- | --- |
-| `slate NAME [ARGS...]` | Launch an installed binary, or offer to install it |
+| `slate NAME [APP...]` | Launch one or more applications in a shared graphical session when needed |
 | `slate tools` | Open the TTY tool picker |
 | `slate shell` | Open the optional interactive command prompt |
 | `slate install PACKAGE` | Install a package without launching it |
@@ -148,7 +148,7 @@ command = ["firefox"]
 
 Run `slate` to open the interactive dashboard. Use the arrow keys and Enter to browse tools, launch an application, install a package, or check the system. `slate shell` opens the same dashboard, while `slate --help` prints the command reference. You can also type `slate slate shell`; Slate recognizes the repeated prefix instead of trying to install a package named `slate`.
 
-GUI applications such as Firefox need an active X11 or Wayland desktop. If Slate is launched from a text-only TTY (`tty1`) without `DISPLAY` or `WAYLAND_DISPLAY`, it will explain that the desktop must be started first instead of returning Firefox's cryptic display error. Terminal tools such as Yazi and btop can still run directly in the TTY.
+From a text-only TTY, a GUI launch starts Xorg and Openbox automatically. For mixed launches such as `slate firefox yazi`, Slate opens Firefox directly and runs Yazi inside a separate xterm window. The graphical session returns to the original TTY after all launched windows are closed.
 
 ## Install Slate
 
@@ -159,6 +159,22 @@ curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ~~~
 
 The installer downloads and verifies a prebuilt Linux archive, then uses `sudo` only to place the executable at `/usr/local/bin/slate`. That directory is normally already in the system PATH, so no manual PATH editing or shell restart is needed. The installer itself runs as your regular user. When `sudo` is unavailable, it falls back to `~/.local/bin` and configures your shell PATH.
+
+## Uninstall Slate
+
+If Slate was installed system-wide:
+
+~~~sh
+sudo rm -f /usr/local/bin/slate
+~~~
+
+If it was installed for the current user:
+
+~~~sh
+rm -f ~/.local/bin/slate
+~~~
+
+If you enabled automatic startup, run `slate startup disable` before removing the binary. Slate leaves `~/.xinitrc`, its timestamped backups, and your `.slate` profile files untouched because they may contain configuration you want to keep. Review and remove those files manually only when you no longer need them. If the installer added a PATH entry, remove the Slate Script block from the shell startup file or delete `~/.config/fish/conf.d/slate-path.fish` when using Fish.
 
 ## Development
 
