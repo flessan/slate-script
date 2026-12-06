@@ -705,14 +705,13 @@ fn command_is_available(command: &str) -> bool {
 }
 
 fn requires_graphical_display(binary: &str) -> bool {
-    let name = Path::new(binary)
-        .file_name()
-        .and_then(OsStr::to_str)
-        .unwrap_or(binary)
-        .to_ascii_lowercase();
-
     matches!(
-        name.as_str(),
+        Path::new(binary)
+            .file_name()
+            .and_then(OsStr::to_str)
+            .unwrap_or(binary)
+            .to_ascii_lowercase()
+            .as_str(),
         "firefox" | "firefox-esr" | "chromium" | "chromium-browser"
             | "google-chrome" | "google-chrome-stable" | "brave" | "brave-browser"
             | "code" | "codium" | "obsidian" | "thunderbird"
@@ -720,20 +719,43 @@ fn requires_graphical_display(binary: &str) -> bool {
     )
 }
 
-fn ensure_graphical_session(binary: &str) -> Result<()> {
-    if requires_graphical_display(binary)
-        && env::var_os("DISPLAY").is_none()
-        && env::var_os("WAYLAND_DISPLAY").is_none()
+fn graphical_app_package(binary: &str) -> Option<&'static str> {
+    match Path::new(binary)
+        .file_name()
+        .and_then(OsStr::to_str)
+        .unwrap_or(binary)
     {
-        bail!(
-            "{binary} is a graphical application, but this terminal has no active desktop display. You are logged into a text-only TTY. Start your desktop session first, then run slate {binary} from a terminal inside that desktop. Slate cannot display Firefox until X11 or Wayland is running."
-        );
+        "firefox" => Some("firefox"),
+        "chromium" | "chromium-browser" => Some("chromium"),
+        "thunderbird" => Some("thunderbird"),
+        "kitty" => Some("kitty"),
+        "alacritty" => Some("alacritty"),
+        "wezterm" => Some("wezterm"),
+        "foot" => Some("foot"),
+        _ => None,
     }
-    Ok(())
+}
+
+fn graphical_session_packages(binary: &str) -> Result<Vec<String>> {
+    let mut packages = vec![
+        "xorg-server".to_string(),
+        "xorg-xinit".to_string(),
+        "openbox".to_string(),
+    ];
+
+    if !command_is_available(binary) {
+        let package = graphical_app_package(binary).with_context(|| {
+            format!(
+                "{binary} is a graphical application but Slate has no safe automatic package mapping for it yet. Install it manually first, or use a supported app such as Firefox or Chromium."
+            )
+        })?;
+        packages.push(package.to_string());
+    }
+
+    Ok(packages)
 }
 
 fn execute_binary(binary: &str, args: &[OsString]) -> Result<()> {
-    ensure_graphical_session(binary)?;
     let status = Command::new(binary)
         .args(args)
         .status()
