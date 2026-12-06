@@ -148,6 +148,8 @@ command = ["firefox"]
 
 Run `slate` to open the interactive dashboard. Use the arrow keys and Enter to browse tools, launch an application, install a package, or check the system. `slate shell` opens the same dashboard, while `slate --help` prints the command reference. You can also type `slate slate shell`; Slate recognizes the repeated prefix instead of trying to install a package named `slate`.
 
+GUI applications such as Firefox need an active X11 or Wayland desktop. If Slate is launched from a text-only TTY (`tty1`) without `DISPLAY` or `WAYLAND_DISPLAY`, it will explain that the desktop must be started first instead of returning Firefox's cryptic display error. Terminal tools such as Yazi and btop can still run directly in the TTY.
+
 ## Install Slate
 
 The installer is served from the project domain and downloads a prebuilt binary into `~/.local/bin`; it does not compile Rust on the laptop:
