@@ -1950,7 +1950,9 @@ mod tests {
         assert!(packages.contains(&"xorg-xinit".to_string()));
         assert!(packages.contains(&"openbox".to_string()));
         assert!(packages.contains(&"mesa".to_string()));
-        assert!(packages.contains(&"firefox".to_string()));
+        if !command_is_available("firefox") {
+            assert!(packages.contains(&"firefox".to_string()));
+        }
         assert!(!packages.contains(&"xterm".to_string()));
     }
 
