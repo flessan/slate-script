@@ -743,13 +743,12 @@ fn graphical_session_packages(binary: &str) -> Result<Vec<String>> {
         "openbox".to_string(),
     ];
 
-    if !command_is_available(binary) {
-        let package = graphical_app_package(binary).with_context(|| {
-            format!(
-                "{binary} is a graphical application but Slate has no safe automatic package mapping for it yet. Install it manually first, or use a supported app such as Firefox or Chromium."
-            )
-        })?;
+    if let Some(package) = graphical_app_package(binary) {
         packages.push(package.to_string());
+    } else if !command_is_available(binary) {
+        bail!(
+            "{binary} is a graphical application but Slate has no safe automatic package mapping for it yet. Install it manually first, or use a supported app such as Firefox or Chromium."
+        );
     }
 
     Ok(packages)
