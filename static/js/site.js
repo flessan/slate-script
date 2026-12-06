@@ -7,7 +7,6 @@ document.addEventListener("click", async (event) => {
   if (!text || !label) return;
 
   const original = label.textContent;
-
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
@@ -23,16 +22,15 @@ document.addEventListener("click", async (event) => {
       input.remove();
       if (!copied) throw new Error("Clipboard is unavailable");
     }
-
-    label.textContent = "Copied";
+    label.textContent = "COPIED";
     button.setAttribute("aria-label", "Command copied");
   } catch {
-    label.textContent = "Copy failed";
+    label.textContent = "FAILED";
     button.setAttribute("aria-label", "Could not copy command");
   }
 
   window.setTimeout(() => {
     label.textContent = original;
     button.removeAttribute("aria-label");
-  }, 1800);
+  }, 1600);
 });

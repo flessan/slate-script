@@ -3,28 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f6f4">
+  <meta name="theme-color" content="#10151a">
   <meta name="description" content="{{ config.description }}">
   <title>{% block title %}{{ config.title }}{% endblock title %}</title>
   <link rel="stylesheet" href="/css/site.css">
   <script src="/js/site.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="wordmark" href="/" aria-label="Slate Script home">
-      <span class="wordmark-mark" aria-hidden="true">S</span>
-      <span>slate<span class="wordmark-light"> script</span></span>
-    </a>
-    <nav aria-label="Main navigation">
-      <a href="/docs/">Docs</a>
-      <a href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
-    </nav>
-  </header>
-  {% block content %}{% endblock content %}
-  <footer class="site-footer">
-    <span>Slate Script</span>
-    <span>Made for TTY-first Linux setups.</span>
-    <a href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">Source code ↗</a>
-  </footer>
+  <div class="site-frame">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Slate Script home">
+        <span class="brand-symbol">S/</span>
+        <span>SLATE<span class="brand-light"> SCRIPT</span></span>
+      </a>
+      <div class="header-status"><span class="status-lamp"></span> LINUX / TTY TOOLKIT</div>
+      <nav aria-label="Main navigation">
+        <a href="/">HOME</a>
+        <a href="/docs/">MANUAL</a>
+        <a href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">SOURCE ↗</a>
+      </nav>
+    </header>
+    {% block content %}{% endblock content %}
+    <footer class="site-footer">
+      <span>SLATE SCRIPT <span class="footer-version">0.1.0</span></span>
+      <span>SMALL TOOLS. DIRECT COMMANDS. NO DESKTOP REQUIRED.</span>
+      <a href="/docs/">HELP / DOCS</a>
+    </footer>
+  </div>
 </body>
 </html>

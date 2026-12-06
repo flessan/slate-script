@@ -149,13 +149,13 @@ Run `slate` without arguments to enter the command prompt. Normal Linux shell co
 
 ## Install Slate
 
-The installer downloads a prebuilt binary into `~/.local/bin`; it does not compile Rust on the laptop:
+The installer is served from the project domain and downloads a prebuilt binary into `~/.local/bin`; it does not compile Rust on the laptop:
 
 ~~~sh
-curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh
+curl -fsSL https://slate-script.pages.dev/install.sh | sh
 ~~~
 
-The installer requires a published GitHub Release. The first binary release has not been published yet, so this command will become usable after the release is created.
+The install script is served by this project website. It downloads the verified prebuilt Linux archive from the project's latest release; no Rust compilation is required on the target machine.
 
 ## Development
 

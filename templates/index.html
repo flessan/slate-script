@@ -1,84 +1,58 @@
 {% extends "base.html" %}
-{% block title %}Slate Script - TTY-first Linux session setup{% endblock title %}
+{% block title %}Slate Script — TTY tool launcher{% endblock title %}
 {% block content %}
-<main>
-  <section class="hero">
-    <p class="eyebrow">LINUX · TTY · SESSION SETUP</p>
-    <h1>Launch your Linux tools.<br><span>Let Slate handle setup.</span></h1>
-    <p class="hero-copy">Type a binary name. Slate checks whether it is installed, detects your Linux system and package manager, then asks before installing anything that is missing.</p>
-    <div class="hero-actions">
-      <a class="button button-primary" href="/docs/">Read the docs <span aria-hidden="true">→</span></a>
-      <a class="button button-quiet" href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">View source ↗</a>
-    </div>
-    <div class="install-block">
-      <div class="install-label">
-        <span>INSTALL COMMAND</span>
-        <span class="platform-label">Linux · x86_64</span>
-      </div>
-      <div class="command-row">
+<main class="home-screen">
+  <section class="intro-panel">
+    <div class="eyebrow"><span class="pixel-mark">■</span> A SMALL LINUX TOOL RUNNER</div>
+    <h1>TOOLS,<br><span>WITHOUT THE FUSS.</span></h1>
+    <p class="intro-copy">Run terminal tools by name. Slate checks what is installed, detects your package manager, and asks before it changes your system.</p>
+
+    <div class="install-box">
+      <div class="box-heading"><span>01 / INSTALL SLATE</span><span>LINUX · X86_64</span></div>
+      <div class="command-line">
         <code>{{ config.extra.install_command }}</code>
-        <button class="copy-button" type="button" data-copy="{{ config.extra.install_command }}">
-          <span data-copy-label>Copy</span>
-        </button>
+        <button class="copy-button" type="button" data-copy="{{ config.extra.install_command }}"><span data-copy-label>COPY</span></button>
       </div>
-      <p class="release-note"><span class="status-dot" aria-hidden="true"></span> The installer is ready; the first prebuilt binary release is not published yet.</p>
+      <p class="install-note"><span class="status-lamp"></span> User-local install · No compiler needed</p>
+    </div>
+    <div class="intro-links">
+      <a class="solid-link" href="/docs/">READ THE MANUAL <span>→</span></a>
+      <a class="plain-link" href="{{ config.extra.repository_url }}" target="_blank" rel="noreferrer">VIEW SOURCE ↗</a>
     </div>
   </section>
 
-  <section class="how-section" aria-labelledby="how-title">
-    <div class="section-heading">
-      <p class="eyebrow">THE FLOW</p>
-      <h2 id="how-title">From a binary name to a working tool.</h2>
+  <aside class="tools-panel">
+    <div class="panel-heading"><span>02 / TOOL TEMPLATES</span><span class="panel-count">04 ITEMS</span></div>
+    <div class="tool-list">
+      <div class="tool-row">
+        <div><code>yazi</code><small>Terminal file manager</small></div>
+        <span class="tool-state">FILE</span>
+      </div>
+      <div class="tool-row">
+        <div><code>btop</code><small>Resource monitor</small></div>
+        <span class="tool-state">SYSTEM</span>
+      </div>
+      <div class="tool-row">
+        <div><code>fastfetch</code><small>System information</small></div>
+        <span class="tool-state">INFO</span>
+      </div>
+      <div class="tool-row">
+        <div><code>fzf</code><small>Fuzzy finder</small></div>
+        <span class="tool-state">SEARCH</span>
+      </div>
     </div>
-    <div class="steps">
-      <article class="step">
-        <span class="step-number">01</span>
-        <h3>Describe</h3>
-        <p>Choose a built-in template or type any binary name.</p>
-      </article>
-      <article class="step">
-        <span class="step-number">02</span>
-        <h3>Prepare</h3>
-        <p>Slate detects your distro, architecture and package manager, then shows the install plan.</p>
-      </article>
-      <article class="step">
-        <span class="step-number">03</span>
-        <h3>Run</h3>
-        <p>Slate asks before using sudo, installs only what the template needs, and launches it as your user.</p>
-      </article>
+    <div class="any-binary">
+      <span class="mini-label">ANY EXECUTABLE</span>
+      <code class="direct-command">$ slate <b>binary</b> [args]</code>
+      <p>Already installed? Slate launches it directly. Missing? It shows the install plan first.</p>
     </div>
-  </section>
+    <a class="panel-footer-link" href="/docs/#launch-a-tool">ALL COMMANDS &amp; DETAILS →</a>
+  </aside>
 
-  <section class="example-section" aria-labelledby="example-title">
-    <div class="example-copy">
-      <p class="eyebrow">SMALL TOOL TEMPLATES</p>
-      <h2 id="example-title">No app-specific launcher code.</h2>
-      <p>Tool definitions live in one small tools.toml file. Existing binaries are launched directly; missing tools get a package plan before Slate asks for permission.</p>
-      <a class="text-link" href="/docs/">Read the tool guide <span aria-hidden="true">→</span></a>
-    </div>
-    <pre class="code-sample"><code><span class="code-muted"># tools.toml</span>
-[[tool]]
-name = "yazi"
-binary = "yazi"
-description = "Terminal file manager"
-packages = ["yazi", "file"]
-optional_packages = [
-  "ffmpeg", "7zip", "jq", "poppler",
-  "fd", "ripgrep", "fzf", "zoxide"
-]
-package_managers = ["pacman"]</code></pre>
-  </section>
-
-  <section class="quickstart">
-    <p class="eyebrow">QUICK START</p>
-    <h2>Pick a tool or launch a binary directly.</h2>
-    <div class="command-row quick-command">
-      <code>slate tools</code>
-      <button class="copy-button" type="button" data-copy="{{ config.extra.quickstart_command }}">
-        <span data-copy-label>Copy</span>
-      </button>
-    </div>
-    <p class="fine-print">Or launch directly: slate yazi. Any executable already in PATH can be run as slate <binary>.</p>
+  <section class="feature-strip" aria-label="How Slate works">
+    <div><span>01</span><strong>DETECT</strong><small>Distro, architecture, package manager.</small></div>
+    <div><span>02</span><strong>CONFIRM</strong><small>Review packages before sudo is used.</small></div>
+    <div><span>03</span><strong>LAUNCH</strong><small>Run the tool as your regular user.</small></div>
   </section>
 </main>
 {% endblock content %}

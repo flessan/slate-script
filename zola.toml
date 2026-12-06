@@ -1,6 +1,6 @@
 base_url = "https://slate-script.pages.dev"
 title = "Slate Script"
-description = "Repeatable Linux session setup from the TTY."
+description = "A small TTY-first Linux tool launcher."
 default_language = "en"
 compile_sass = false
 build_search_index = false
@@ -8,7 +8,5 @@ generate_feeds = false
 
 [extra]
 repository_url = "https://github.com/flessan/slate-script"
-docs_url = "/docs/"
-install_command = "curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh"
+install_command = "curl -fsSL https://slate-script.pages.dev/install.sh | sh"
 quickstart_command = "slate tools"
-release_published = false

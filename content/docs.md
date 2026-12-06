@@ -139,7 +139,7 @@ command = ["firefox"]
 After a prebuilt GitHub Release is published:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/flessan/slate-script/main/install.sh | sh
+curl -fsSL https://slate-script.pages.dev/install.sh | sh
 ```
 
 The installer writes to `~/.local/bin` and does not build the Rust project on your machine.
