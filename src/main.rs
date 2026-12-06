@@ -832,7 +832,19 @@ fn execute_binary(binary: &str, args: &[OsString]) -> Result<()> {
 fn launch_named_tool(name: &str, args: &[OsString]) -> Result<()> {
     let has_display = env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some();
     if requires_graphical_display(name) && !has_display {
-        return launch_graphical_from_tty(name, args);
+        let arguments = args
+            .iter()
+            .map(|argument| {
+                argument
+                    .to_str()
+                    .map(str::to_string)
+                    .context("GUI application arguments must be valid UTF-8")
+            })
+            .collect::<Result<Vec<_>>>()?;
+        return launch_graphical_from_tty(&[LaunchCommand {
+            binary: name.to_string(),
+            arguments,
+        }]);
     }
 
     if command_is_available(name) {
@@ -957,6 +969,102 @@ fn launch_graphical_from_tty(commands: &[LaunchCommand]) -> Result<()> {
     start_x_session(&app_names)
 }
 
+fn is_launch_target(token: &str) -> Result<bool> {
+    if token.starts_with('-') {
+        return Ok(false);
+    }
+    if requires_graphical_display(token) || find_tool(token)?.is_some() {
+        return Ok(true);
+    }
+    Ok(command_is_available(token))
+}
+
+fn parse_launch_commands(words: &[String]) -> Result<Vec<LaunchCommand>> {
+    let words = if words.first().is_some_and(|word| word == "slate") {
+        &words[1..]
+    } else {
+        words
+    };
+
+    let Some(first) = words.first() else {
+        bail!("Enter an application name, such as firefox or yazi");
+    };
+
+    let mut commands = vec![LaunchCommand {
+        binary: first.clone(),
+        arguments: Vec::new(),
+    }];
+
+    for word in &words[1..] {
+        if is_launch_target(word)? {
+            commands.push(LaunchCommand {
+                binary: word.clone(),
+                arguments: Vec::new(),
+            });
+        } else if let Some(command) = commands.last_mut() {
+            command.arguments.push(word.clone());
+        }
+    }
+
+    Ok(commands)
+}
+
+fn launch_multiple_with_display(commands: &[LaunchCommand]) -> Result<()> {
+    let needs_terminal = commands
+        .iter()
+        .any(|command| !requires_graphical_display(&command.binary));
+    if needs_terminal && !command_exists("xterm") {
+        bail!("A terminal emulator is needed to show TTY applications in separate windows. Install xterm first.");
+    }
+
+    let mut children = Vec::new();
+    for command in commands {
+        let mut process = if requires_graphical_display(&command.binary) {
+            Command::new(&command.binary)
+        } else {
+            let mut process = Command::new("xterm");
+            process.args(["-e", &command.binary]);
+            process
+        };
+        if requires_graphical_display(&command.binary) {
+            process.args(&command.arguments);
+        } else {
+            process.args(&command.arguments);
+        }
+        children.push(
+            process
+                .spawn()
+                .with_context(|| format!("Could not launch {}", command.binary))?,
+        );
+    }
+
+    // Keep Slate attached to the launched programs, but let each window run independently.
+    for mut child in children {
+        let _ = child.wait();
+    }
+    Ok(())
+}
+
+fn launch_words(words: &[String]) -> Result<()> {
+    let commands = parse_launch_commands(words)?;
+    if commands.len() == 1 {
+        let command = &commands[0];
+        let arguments: Vec<OsString> = command.arguments.iter().map(OsString::from).collect();
+        return launch_named_tool(&command.binary, &arguments);
+    }
+
+    if !commands.iter().any(|command| requires_graphical_display(&command.binary)) {
+        bail!("Multiple TTY-only tools need separate terminal sessions. Combine a GUI app with TTY tools, for example: slate firefox yazi.");
+    }
+
+    let has_display = env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some();
+    if has_display {
+        launch_multiple_with_display(&commands)
+    } else {
+        launch_graphical_from_tty(&commands)
+    }
+}
+
 fn dispatch_external(args: &[OsString]) -> Result<()> {
     let Some(name) = args.first() else {
         bail!("Expected a binary name. Try slate tools.");
@@ -976,7 +1084,11 @@ fn dispatch_external(args: &[OsString]) -> Result<()> {
         if nested == "tools" {
             return tools_menu();
         }
-        return launch_named_tool(&nested, &arguments);
+        let mut words = vec![nested];
+        words.extend(arguments.iter().map(|arg| {
+            arg.to_str().map(str::to_string).unwrap_or_default()
+        }));
+        return launch_words(&words);
     }
 
     if name == "yazi" && arguments.first().is_some_and(|arg| arg == "--extras") {
@@ -991,7 +1103,18 @@ fn dispatch_external(args: &[OsString]) -> Result<()> {
         return execute_binary("yazi", &arguments);
     }
 
-    launch_named_tool(name, &arguments)
+    let mut words = vec![name.to_string()];
+    words.extend(
+        arguments
+            .iter()
+            .map(|arg| {
+                arg.to_str()
+                    .map(str::to_string)
+                    .context("Application names and arguments must be valid UTF-8")
+            })
+            .collect::<Result<Vec<_>>>()?,
+    );
+    launch_words(&words)
 }
 
 fn doctor() -> Result<()> {
@@ -1762,11 +1885,14 @@ fn parse_launch_input(input: &str) -> Result<(String, Vec<OsString>)> {
 }
 
 fn launch_from_input(input: &str) -> Result<()> {
-    let (binary, arguments) = parse_launch_input(input)?;
-    if binary == "shell" {
+    let mut words = shell_words::split(input).context("Could not parse the launch command")?;
+    if words.first().is_some_and(|word| word == "slate") {
+        words.remove(0);
+    }
+    if words.first().is_some_and(|word| word == "shell") && words.len() == 1 {
         return run_interactive(TuiScreen::Home);
     }
-    launch_named_tool(&binary, &arguments)
+    launch_words(&words)
 }
 
 #[cfg(test)]
