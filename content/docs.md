@@ -40,7 +40,7 @@ Arguments are passed directly to the executable. If a binary is not found, Slate
 slate install ripgrep
 ```
 
-When you run a GUI app such as `slate firefox` from a text-only TTY, Slate can automatically prepare a minimal Xorg + Openbox session. It checks for `xorg-server`, `xorg-xinit`, `openbox`, `mesa`, and the application package, asks once before making changes, backs up an existing `~/.xinitrc`, writes a launch session, then starts Xorg and the app. The first automatic package mappings include Firefox and Chromium. The application itself always runs as your normal user.
+When you run a GUI app such as `slate firefox` from a text-only TTY, Slate prepares a minimal Xorg + Openbox session. Multiple apps can share one session: `slate firefox yazi` opens Firefox directly and Yazi in a separate xterm window. Slate checks for `xorg-server`, `xorg-xinit`, `openbox`, `mesa`, `xterm` when TTY windows are needed, and packages for every selected app. It asks once before installing or changing `~/.xinitrc`, keeps a timestamped backup, then launches all applications as your regular user. The session ends after every launched application window closes and returns to the original TTY.
 
 ## Interactive prompt
 
@@ -52,7 +52,7 @@ slate shell
 
 The dashboard opens with a clear menu for launching commands, browsing built-in tools, installing packages, and checking system details. Use the arrow keys and Enter to navigate. `slate` and `slate shell` open the dashboard; `slate --help` shows the command reference. If `slate` is accidentally repeated (`slate slate shell`), Slate handles the extra prefix instead of searching for a package named `slate`.
 
-GUI applications such as Firefox need an active X11 or Wayland desktop. If Slate is launched from a text-only TTY (`tty1`) without `DISPLAY` or `WAYLAND_DISPLAY`, it will explain that the desktop must be started first instead of returning Firefox's cryptic display error. Terminal tools such as Yazi and btop can still run directly in the TTY.
+From a text-only TTY, one GUI app or a mixed group of GUI and TTY apps can start a temporary Xorg + Openbox session. TTY apps are placed inside xterm windows. The session returns to the original TTY after every launched application closes.
 
 ## Yazi
 
@@ -156,6 +156,22 @@ curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ```
 
 It downloads and verifies the Linux binary, then uses `sudo install` to place it at `/usr/local/bin/slate`. This is a standard system PATH location, so no manual PATH setup is normally required. The installer itself runs as your regular user and elevates only the final file installation. When `sudo` is unavailable, it falls back to `~/.local/bin` and configures the shell PATH.
+
+## Uninstall Slate
+
+System-wide installation:
+
+~~~sh
+sudo rm -f /usr/local/bin/slate
+~~~
+
+Per-user installation:
+
+~~~sh
+rm -f ~/.local/bin/slate
+~~~
+
+Run `slate startup disable` before removing the binary if automatic TTY startup was enabled. Slate deliberately leaves `~/.xinitrc`, its backups, and `.slate` profile files untouched; inspect them before deleting because they may contain user configuration. Remove the Slate Script PATH block from your shell startup file if the installer added one. For Fish, the generated file is `~/.config/fish/conf.d/slate-path.fish`.
 
 ## Current limits
 
