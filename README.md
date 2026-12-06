@@ -21,7 +21,7 @@ Launch a registered TTY tool directly:
 slate yazi
 ~~~
 
-If Yazi is already installed, Slate starts it immediately. If it is missing, Slate detects the host and package manager, shows the packages it plans to install, asks for confirmation, and invokes sudo only for the package installation.
+If Yazi is already installed, Slate starts it immediately. If it is missing, Slate detects the host and package manager, shows the packages it plans to install, asks for confirmation, and invokes sudo only for the package installation. Run these commands directly in your normal terminal; you do not need to start a Slate prompt first.
 
 Open the compact keyboard-driven picker:
 
@@ -136,6 +136,7 @@ command = ["firefox"]
 | --- | --- |
 | `slate NAME [ARGS...]` | Launch an installed binary, or offer to install it |
 | `slate tools` | Open the TTY tool picker |
+| `slate shell` | Open the optional interactive command prompt |
 | `slate install PACKAGE` | Install a package without launching it |
 | `slate install yazi --extras` | Install Yazi and optional preview/search integrations |
 | `slate doctor` | Detect the host and check common TTY tools |
@@ -145,7 +146,7 @@ command = ["firefox"]
 | `slate startup enable` | Start the Slate prompt after normal tty1 login |
 | `slate startup disable` | Remove the managed login block |
 
-Run `slate` without arguments to enter the command prompt. Normal Linux shell commands continue to work there; registered TTY tools can also be typed directly.
+Run `slate` or `slate --help` to see the command list. It no longer opens a second shell by accident. To open Slate’s optional interactive prompt, run `slate shell`; its prompt is clearly labelled `slate:~>` and supports normal Linux commands. Inside it, both `firefox` and `slate firefox` work.
 
 ## Install Slate
 
@@ -155,9 +156,7 @@ The installer is served from the project domain and downloads a prebuilt binary 
 curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ~~~
 
-The install script is served by this project website. It downloads a checksum-verified prebuilt Linux archive from the latest GitHub Release; the script itself is no longer fetched from raw.githubusercontent.com. No Rust compilation is required on the target machine.
-
-To publish the first prebuilt release, open **Actions → Release → Run workflow** and keep the default tag `v0.1.0`. The installer becomes usable once that release finishes.
+The installer downloads a checksum-verified prebuilt Linux archive from the latest GitHub Release. It does not compile Rust or require `sudo` to install Slate. It also adds `~/.local/bin` to your shell startup configuration (including Fish). For the current terminal session, the installer prints the exact `source` command to run; otherwise, open a new terminal. Then run `slate --help`.
 
 ## Development
 
