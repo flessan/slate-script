@@ -35,7 +35,7 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 
-for tool in curl tar sha256sum install grep sed basename; do
+for tool in curl tar sha256sum install grep sed basename mv; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Required command not found: $tool" >&2
         exit 1
@@ -43,7 +43,18 @@ for tool in curl tar sha256sum install grep sed basename; do
 done
 
 temporary="$(mktemp -d)"
-trap 'rm -rf "$temporary"' EXIT HUP INT TERM
+STAGED_TARGET=""
+cleanup() {
+    rm -rf "$temporary"
+    if [ -n "$STAGED_TARGET" ]; then
+        rm -f "$STAGED_TARGET" 2>/dev/null || {
+            if command -v sudo >/dev/null 2>&1; then
+                sudo rm -f "$STAGED_TARGET" 2>/dev/null || true
+            fi
+        }
+    fi
+}
+trap cleanup EXIT HUP INT TERM
 
 download_asset() {
     url="$1"
@@ -67,15 +78,20 @@ tar -xzf "$temporary/$ASSET" -C "$temporary"
 
 if [ "$MODE" = "update" ]; then
     target_directory="$(dirname "$UPDATE_TARGET")"
+    staged_target="$target_directory/.slate-update-$"
+    STAGED_TARGET="$staged_target"
     echo "Updating Slate at $UPDATE_TARGET."
     if [ -w "$target_directory" ]; then
-        install -m 0755 "$temporary/slate" "$UPDATE_TARGET"
+        install -m 0755 "$temporary/slate" "$staged_target"
+        mv -f "$staged_target" "$UPDATE_TARGET"
     elif command -v sudo >/dev/null 2>&1; then
-        sudo install -D -m 0755 "$temporary/slate" "$UPDATE_TARGET"
+        sudo install -D -m 0755 "$temporary/slate" "$staged_target"
+        sudo mv -f "$staged_target" "$UPDATE_TARGET"
     else
         echo "Cannot write to $target_directory and sudo is unavailable." >&2
         exit 1
     fi
+    STAGED_TARGET=""
     echo "Update installed successfully."
     exit 0
 fi
