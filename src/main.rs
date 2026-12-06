@@ -1370,7 +1370,7 @@ fn render_home(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         let state = if command_is_available(&tool.binary) {
             Span::styled("ready", Style::default().fg(Color::Rgb(147, 205, 150)))
         } else {
-            Span::styled("install on launch", Style::default().fg(Color::Rgb(220, 190, 125))),
+            Span::styled("install on launch", Style::default().fg(Color::Rgb(220, 190, 125)))
         };
         tool_lines.push(Line::from(vec![
             Span::styled(format!("  {:<10}", tool.name), Style::default().fg(Color::Rgb(190, 205, 217))),
