@@ -97,7 +97,7 @@ Slate checks `/etc/os-release`, the machine architecture, and the available pack
 - apk
 - eopkg
 
-For generic package installation, Slate uses the detected manager. It never requests elevation when launching an application. It invokes `sudo` only for a system package operation, and only after showing the package list and getting confirmation. When Slate is already running as root, it does not call sudo again.
+For generic package installation, Slate uses the detected manager. It never requests elevation when launching an application. On CachyOS, Slate asks once, then runs pacman with `--noconfirm` so the package manager does not repeat the same approval prompt. `sudo` is used only for the package operation.
 
 Package-manager availability does not guarantee that every package exists in every distribution's configured repositories. The Yazi template has an explicit manager allowlist to avoid guessing about external repositories.
 
@@ -146,7 +146,7 @@ command = ["firefox"]
 | `slate startup enable` | Start the Slate prompt after normal tty1 login |
 | `slate startup disable` | Remove the managed login block |
 
-Run `slate` or `slate --help` to see the command list. It no longer opens a second shell by accident. To open Slate’s optional interactive prompt, run `slate shell`; its prompt is clearly labelled `slate:~>` and supports normal Linux commands. Inside it, both `firefox` and `slate firefox` work.
+Run `slate` to open the interactive dashboard. Use the arrow keys and Enter to browse tools, launch an application, install a package, or check the system. `slate shell` opens the same dashboard, while `slate --help` prints the command reference. You can also type `slate slate shell`; Slate recognizes the repeated prefix instead of trying to install a package named `slate`.
 
 ## Install Slate
 
@@ -156,7 +156,7 @@ The installer is served from the project domain and downloads a prebuilt binary 
 curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ~~~
 
-The installer downloads a checksum-verified prebuilt Linux archive from the latest GitHub Release. It does not compile Rust or require `sudo` to install Slate. It also adds `~/.local/bin` to your shell startup configuration (including Fish). For the current terminal session, the installer prints the exact `source` command to run; otherwise, open a new terminal. Then run `slate --help`.
+The installer downloads and verifies a prebuilt Linux archive, then uses `sudo` only to place the executable at `/usr/local/bin/slate`. That directory is normally already in the system PATH, so no manual PATH editing or shell restart is needed. The installer itself runs as your regular user. When `sudo` is unavailable, it falls back to `~/.local/bin` and configures your shell PATH.
 
 ## Development
 
