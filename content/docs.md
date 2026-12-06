@@ -40,7 +40,7 @@ Arguments are passed directly to the executable. If a binary is not found, Slate
 slate install ripgrep
 ```
 
-When you run a GUI app such as `slate firefox` from a text-only TTY, Slate can automatically prepare a minimal Xorg + Openbox session. It checks for `xorg-server`, `xorg-xinit`, `openbox`, and the application package, asks once before making changes, backs up an existing `~/.xinitrc`, writes a launch session, then starts Xorg and the app. The first automatic package mappings include Firefox and Chromium. The application itself always runs as your normal user.
+When you run a GUI app such as `slate firefox` from a text-only TTY, Slate can automatically prepare a minimal Xorg + Openbox session. It checks for `xorg-server`, `xorg-xinit`, `openbox`, `mesa`, and the application package, asks once before making changes, backs up an existing `~/.xinitrc`, writes a launch session, then starts Xorg and the app. The first automatic package mappings include Firefox and Chromium. The application itself always runs as your normal user.
 
 ## Interactive prompt
 
