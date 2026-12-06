@@ -50,7 +50,7 @@ A GUI program still requires a running display server. Installing Firefox does n
 slate shell
 ```
 
-The prompt is labelled `slate:~>` so it is not confused with your regular shell. Type `firefox` to launch a tool, or use `slate firefox` to call the normal Slate command from inside the prompt.
+The dashboard opens with a clear menu for launching commands, browsing built-in tools, installing packages, and checking system details. Use the arrow keys and Enter to navigate. `slate` and `slate shell` open the dashboard; `slate --help` shows the command reference. If `slate` is accidentally repeated (`slate slate shell`), Slate handles the extra prefix instead of searching for a package named `slate`.
 
 ## Yazi
 
@@ -92,7 +92,7 @@ Slate reads `/etc/os-release`, checks the system architecture, and searches for 
 - apk
 - eopkg
 
-Slate shows the detected system, architecture, manager, package list, and install command before changing the system.
+Slate shows the detected system, architecture, manager, package list, and install command before changing the system. On CachyOS, approving the Slate prompt is the only package confirmation; pacman receives `--noconfirm` to avoid asking twice.
 
 ## Sudo behavior
 
@@ -153,7 +153,7 @@ The shell installer is hosted on this project domain, not on `raw.githubusercont
 curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ```
 
-It writes to `~/.local/bin`, downloads a checksum-verified archive from GitHub Releases, and does not compile Rust on your machine. It also adds `~/.local/bin` to the shell startup file for Fish, Bash, or Zsh. The installer prints a `source` command to update the current terminal immediately; opening a new terminal also works. Then run `slate --help`.
+It downloads and verifies the Linux binary, then uses `sudo install` to place it at `/usr/local/bin/slate`. This is a standard system PATH location, so no manual PATH setup is normally required. The installer itself runs as your regular user and elevates only the final file installation. When `sudo` is unavailable, it falls back to `~/.local/bin` and configures the shell PATH.
 
 ## Current limits
 
