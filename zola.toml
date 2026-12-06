@@ -1,4 +1,4 @@
-base_url = "https://slate-script.pages.dev"
+base_url = "https://slate.dotfiles.qzz.io"
 title = "Slate Script"
 description = "A small TTY-first Linux tool launcher."
 default_language = "en"
@@ -8,5 +8,5 @@ generate_feeds = false
 
 [extra]
 repository_url = "https://github.com/flessan/slate-script"
-install_command = "curl -fsSL https://slate-script.pages.dev/install.sh | sh"
+install_command = "curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh"
 quickstart_command = "slate tools"

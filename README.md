@@ -152,7 +152,7 @@ Run `slate` without arguments to enter the command prompt. Normal Linux shell co
 The installer is served from the project domain and downloads a prebuilt binary into `~/.local/bin`; it does not compile Rust on the laptop:
 
 ~~~sh
-curl -fsSL https://slate-script.pages.dev/install.sh | sh
+curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ~~~
 
 The install script is served by this project website. It downloads a checksum-verified prebuilt Linux archive from the latest GitHub Release; the script itself is no longer fetched from raw.githubusercontent.com. No Rust compilation is required on the target machine.

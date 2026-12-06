@@ -139,7 +139,7 @@ command = ["firefox"]
 The shell installer is hosted on this project domain, not on `raw.githubusercontent.com`:
 
 ```sh
-curl -fsSL https://slate-script.pages.dev/install.sh | sh
+curl -fsSL https://slate.dotfiles.qzz.io/install.sh | sh
 ```
 
 It writes to `~/.local/bin` and does not compile Rust on your machine. It downloads a checksum-verified archive from GitHub Releases. Publish the first binary release from **Actions → Release → Run workflow** with the default `v0.1.0` tag before using the installer.
