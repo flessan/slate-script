@@ -155,7 +155,9 @@ The installer is served from the project domain and downloads a prebuilt binary 
 curl -fsSL https://slate-script.pages.dev/install.sh | sh
 ~~~
 
-The install script is served by this project website. It downloads the verified prebuilt Linux archive from the project's latest release; no Rust compilation is required on the target machine.
+The install script is served by this project website. It downloads a checksum-verified prebuilt Linux archive from the latest GitHub Release; the script itself is no longer fetched from raw.githubusercontent.com. No Rust compilation is required on the target machine.
+
+To publish the first prebuilt release, open **Actions → Release → Run workflow** and keep the default tag `v0.1.0`. The installer becomes usable once that release finishes.
 
 ## Development
 

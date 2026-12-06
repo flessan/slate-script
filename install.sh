@@ -1,10 +1,9 @@
 #!/bin/sh
 set -eu
 
-REPOSITORY="flessan/slate-script"
-INSTALL_DIR="$HOME/.local/bin"
+INSTALL_DIR="${HOME}/.local/bin"
 ASSET="slate-x86_64-unknown-linux-gnu.tar.gz"
-BASE_URL="https://github.com/flessan/slate-script/releases/latest/download"
+RELEASE_URL="https://github.com/flessan/slate-script/releases/latest/download"
 
 if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
     echo "Slate currently provides prebuilt binaries for x86_64 Linux." >&2
@@ -26,8 +25,20 @@ done
 temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT HUP INT TERM
 
-curl --fail --location --retry 3 "$BASE_URL/$ASSET" -o "$temporary/$ASSET"
-curl --fail --location --retry 3 "$BASE_URL/$ASSET.sha256" -o "$temporary/$ASSET.sha256"
+download_asset() {
+    url="$1"
+    output="$2"
+    if ! curl --fail --location --retry 3 "$url" -o "$output"; then
+        echo "Could not download a Slate release asset." >&2
+        echo "The first binary release may not have been published yet." >&2
+        echo "Open GitHub Actions > Release > Run workflow, then try again." >&2
+        exit 1
+    fi
+}
+
+download_asset "$RELEASE_URL/$ASSET" "$temporary/$ASSET"
+download_asset "$RELEASE_URL/$ASSET.sha256" "$temporary/$ASSET.sha256"
+
 (
     cd "$temporary"
     sha256sum -c "$ASSET.sha256"
