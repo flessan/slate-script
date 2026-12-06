@@ -59,10 +59,10 @@ append_path_line() {
     fi
 }
 
-shell_name=$(basename "\${SHELL:-sh}")
+shell_name=$(basename "${SHELL:-sh}")
 case "$shell_name" in
     fish)
-        config_file="\${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/slate-path.fish"
+        config_file="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/slate-path.fish"
         path_line='fish_add_path --global "$HOME/.local/bin"'
         reload_command="source \"$config_file\""
         ;;
