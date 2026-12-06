@@ -741,6 +741,7 @@ fn graphical_session_packages(binary: &str, app_available: bool) -> Result<Vec<S
         "xorg-server".to_string(),
         "xorg-xinit".to_string(),
         "openbox".to_string(),
+        "mesa".to_string(),
     ];
 
     if !app_available {
@@ -1768,6 +1769,7 @@ mod tests {
         assert!(packages.contains(&"xorg-server".to_string()));
         assert!(packages.contains(&"xorg-xinit".to_string()));
         assert!(packages.contains(&"openbox".to_string()));
+        assert!(packages.contains(&"mesa".to_string()));
         assert!(packages.contains(&"firefox".to_string()));
     }
 
